@@ -3,7 +3,8 @@ import { ExternalLink } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useParams } from 'react-router'
 import { ApiError } from '../../core/api/client'
-import { dayOf, formatDayAs } from '../../core/days'
+import { formatDayAs } from '../../core/days'
+import { useNow } from '../../core/now'
 import { useApi } from '../../core/services'
 import { LoadProblem } from '../../core/shell/LoadProblem'
 import { useToday } from '../../core/today'
@@ -147,7 +148,8 @@ type Week = { week: string; fare: Fare; tripTotal?: TripTotal | null }
 // stays light enough for the ink on it to read, in dark too.
 function WeekMap({ weeks, withStays }: { weeks: Week[]; withStays: boolean }) {
   const id = useId()
-  const [show, setShow] = useState<'totals' | 'fares'>('totals')
+  // Trip Totals first, unless no week has one yet.
+  const [show, setShow] = useState<'totals' | 'fares'>(() => (weeks.some((w) => w.tripTotal) ? 'totals' : 'fares'))
   const totals = withStays && show === 'totals'
   const priceOf = (w: Week) => (totals ? (w.tripTotal?.total ?? null) : w.fare.perPerson)
   const prices = weeks.map(priceOf).filter((p): p is number => p !== null)
@@ -246,7 +248,7 @@ function FareRow({ fare, stays = null, timeZone }: { fare: Fare; stays?: Stay[] 
         (stays.length === 0 ? (
           <span className="mt-1 border-t border-line pt-2 text-[13px] text-sub">No stay found for these dates yet</span>
         ) : (
-          <ul aria-label={`Stays for ${fareDates(fare)}`} className="m-0 mt-1 flex list-none flex-col p-0">
+          <ul aria-label={`Stays for ${farePrice(fare)}, ${fareDates(fare)}`} className="m-0 mt-1 flex list-none flex-col p-0">
             {stays.map((stay) => (
               <StayRow key={stay.id} stay={stay} timeZone={timeZone ?? 'UTC'} />
             ))}
@@ -259,7 +261,12 @@ function FareRow({ fare, stays = null, timeZone }: { fare: Fare; stays?: Stay[] 
 // One of a top Fare's best Stays: the property, its room and what it comes with, when it cancels for
 // free, the stay's price (estimated, beside its source's own), and the Trip Total, opening its seller.
 function StayRow({ stay, timeZone }: { stay: Stay; timeZone: string }) {
-  const until = stay.freeCancellationUntil && formatDayAs(dayOf(new Date(stay.freeCancellationUntil), timeZone), { day: 'numeric', month: 'short' })
+  const [now] = useNow()
+  // The deadline is a moment, so it keeps its time, in the Owner Time Zone: "5 May, 23:59".
+  const deadline = stay.freeCancellationUntil === null ? null : new Date(stay.freeCancellationUntil)
+  const until =
+    deadline && new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(deadline)
+  const cancellation = !deadline ? 'No free cancellation' : deadline < now ? `Free cancellation ended ${until}` : `Free cancellation until ${until}`
   return (
     <li className="flex flex-col gap-0.5 border-t border-line pt-2 pb-1">
       <span className="flex items-baseline justify-between gap-2">
@@ -291,7 +298,7 @@ function StayRow({ stay, timeZone }: { stay: Stay; timeZone: string }) {
           {stay.breakfastIncluded && <span className="rounded-full bg-fill px-2 py-0.5 text-sub">Breakfast</span>}
         </span>
       )}
-      <span className="text-[13px] text-sub">{until ? `Free cancellation until ${until}` : 'No free cancellation'}</span>
+      <span className="text-[13px] text-sub">{cancellation}</span>
       <span className="text-[13px] tabular-nums">{stayPrice(stay)}</span>
       <span className="text-[17px] font-semibold tabular-nums">Trip {estimate(stay.tripTotal, stay.estimated)}</span>
     </li>

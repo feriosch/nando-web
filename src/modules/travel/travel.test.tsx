@@ -263,6 +263,39 @@ describe('Stays', () => {
 
     const party = await screen.findByRole('region', { name: 'Together' })
     expect(within(party).getByRole('list', { name: 'Top fares' })).toHaveTextContent('No stay found for these dates yet')
+    expect(within(party).getByRole('radio', { name: 'Flights only' })).toBeChecked()
+  })
+
+  it('says when free cancellation ends, or ended, and what a Stay\'s price leaves out', async () => {
+    renderTravel('/travel/trips/t1', {
+      'GET /api/travel/trips/t1': {
+        status: 200,
+        body: {
+          trip: { ...trip, parties: [{ key: 'with_companion', adults: 2 }], stays: true, stayStandard },
+          parties: [{
+            key: 'with_companion', adults: 2, history: [{ day: '2026-11-22', perPerson: 110231 }],
+            byWeek: [{ week: '2027-05-10', fare: together(), tripTotal: null }],
+            top: [{
+              ...together(),
+              stays: [
+                stay(),
+                stay({ id: 's2', propertyName: 'Hotel Two', freeCancellationUntil: '2020-01-01T00:00:00Z', stars: 0, reviews: 0, score: 0,
+                  estimated: false, estimatedTotal: 200000, sourceTotal: 200000, taxes: null, resortFee: null }),
+              ],
+            }],
+            bestSingleTicket: null, verdicts: [], targetFare: null,
+          }],
+        },
+      },
+    })
+
+    const stays = await screen.findByRole('list', { name: /Stays for ¥110,231 each/ })
+    const [first, second] = within(stays).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Free cancellation until 5 May, 23:59')
+    expect(second).toHaveTextContent('Free cancellation ended 1 Jan, 09:00')
+    expect(second).toHaveTextContent('No reviews')
+    expect(second).not.toHaveTextContent('0★')
+    expect(second).toHaveTextContent('Stay ¥200,000 (listed, before taxes)')
   })
 
   it('shows the best Trip Total on the Home Card', async () => {

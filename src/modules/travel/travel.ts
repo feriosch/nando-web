@@ -222,17 +222,20 @@ export function starsLine(stars: number): string {
   return `${stars}★`
 }
 
-// A Stay's property, such as "4★ · 8.5 (2,400 reviews)".
+// A Stay's property, such as "4★ · 8.5 (2,400 reviews)", leaving out stars it has none of and the
+// score without reviews: "No reviews".
 export function propertyLine({ stars, score, reviews }: Pick<Stay, 'stars' | 'score' | 'reviews'>): string {
-  return `${starsLine(stars)} · ${score} (${reviews.toLocaleString('en-US')} review${reviews === 1 ? '' : 's'})`
+  const rated = reviews > 0 ? `${score} (${reviews.toLocaleString('en-US')} review${reviews === 1 ? '' : 's'})` : 'No reviews'
+  return stars > 0 ? `${starsLine(stars)} · ${rated}` : rated
 }
 
-// A Stay's price for the stay, such as "Stay ≈¥260,000 (¥200,000 listed, before taxes)", or
+// A Stay's price for the stay, such as "Stay ≈¥260,000 (¥200,000 listed, before taxes)", "Stay
+// ¥200,000 (listed, before taxes)" when nothing was added to a source's price without its taxes, or
 // "Stay ¥300,000" when its source's price is all of it.
 export function stayPrice(stay: Pick<Stay, 'estimated' | 'estimatedTotal' | 'sourceTotal' | 'sourceIncludes'>): string {
   const total = `Stay ${estimate(stay.estimatedTotal, stay.estimated)}`
-  if (!stay.estimated) return total
   const listed = { yes: 'listed', no: 'listed, before taxes', unclear: 'listed, taxes unclear' }[stay.sourceIncludes]
+  if (!stay.estimated) return stay.sourceIncludes === 'yes' ? total : `${total} (${listed})`
   return `${total} (${yen(stay.sourceTotal)} ${listed})`
 }
 
