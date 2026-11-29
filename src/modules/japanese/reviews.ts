@@ -97,7 +97,10 @@ export function useGrade(deck: DeckName) {
     onMutate: () => queryClient.cancelQueries({ queryKey: deckKey(deck) }),
     mutationFn: ({ card, grade }: { card: Card; grade: Grade }) =>
       api.post<Deck>(`/api/japanese/cards/${encodeURIComponent(card.id)}/reviews`, { grade }),
-    onSuccess: (answer) => queryClient.setQueryData(deckKey(deck), answer),
+    onSuccess: (answer) => {
+      queryClient.setQueryData(deckKey(deck), answer)
+      void queryClient.invalidateQueries({ queryKey: homeCardKey })
+    },
   })
 }
 
@@ -108,6 +111,28 @@ export function useUndo(deck: DeckName) {
   return useMutation({
     onMutate: () => queryClient.cancelQueries({ queryKey: deckKey(deck) }),
     mutationFn: () => api.post<Deck>(`/api/japanese/decks/${deck}/undo`),
-    onSuccess: (answer) => queryClient.setQueryData(deckKey(deck), answer),
+    onSuccess: (answer) => {
+      queryClient.setQueryData(deckKey(deck), answer)
+      void queryClient.invalidateQueries({ queryKey: homeCardKey })
+    },
   })
 }
+
+// One Deck on the Japanese Home Card, counted as the Deck's next Card counts it.
+export type DeckCount = { due: number; newLeft: number; reviewed: number }
+
+// What GET /api/japanese/home-card answers: how each Deck stands this Review Day.
+export type HomeCard = { reviewDay: string; decks: Record<DeckName, DeckCount> }
+
+export const homeCardKey = ['japanese', 'home-card']
+
+export function useHomeCard() {
+  const api = useApi()
+  return useQuery({ queryKey: homeCardKey, queryFn: () => api.get<HomeCard>('/api/japanese/home-card') })
+}
+
+// How the Owner reviews: each Deck's new Cards per Review Day, 0 to 50, and FSRS's desired
+// retention, 0.70 to 0.97.
+export type ReviewSettings = { newCards: Record<DeckName, number>; desiredRetention: number }
+
+export const reviewSettingsKey = ['japanese', 'settings']
