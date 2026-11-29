@@ -8,7 +8,6 @@ import { createQueryClient } from './core/queries'
 import { browserPasskeys } from './core/identity/passkeys'
 import { browserLeave } from './core/leave'
 import { browserPush } from './core/push'
-import { browserShare } from './core/share/share'
 import { browserClipboard } from './core/clipboard'
 import { createRoutes } from './core/shell/routes'
 // Zen Maru Gothic, the display font of some Module themes, self-hosted.
@@ -25,7 +24,7 @@ const router = createBrowserRouter(createRoutes(registry))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <CoreProvider api={api} passkeys={browserPasskeys} push={browserPush} share={browserShare} clipboard={browserClipboard} leave={browserLeave}>
+    <CoreProvider api={api} passkeys={browserPasskeys} push={browserPush} clipboard={browserClipboard} leave={browserLeave}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>

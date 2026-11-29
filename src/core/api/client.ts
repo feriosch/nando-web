@@ -11,9 +11,6 @@ export type ApiClient = {
   postWithStatus<T>(path: string, body?: unknown): Promise<{ status: number; body: T }>
   put<T>(path: string, body: unknown): Promise<T>
   delete<T>(path: string): Promise<T>
-  // GETs a file, such as the JLPT deck: named from the response's Content-Disposition (else the
-  // path's last part) and typed from its Content-Type, without parameters such as the charset.
-  file(path: string): Promise<File>
   // Calls `listener` whenever an /api/ route answers 401: the Session is gone. Returns an unsubscribe.
   onUnauthorized(listener: () => void): () => void
 }
@@ -72,30 +69,9 @@ export function createApiClient({ baseUrl, fetch = globalThis.fetch }: ApiClient
     },
     put: (path, body) => request('PUT', path, body),
     delete: (path) => request('DELETE', path),
-    async file(path) {
-      const response = await send('GET', path)
-      const name = fileName(response.headers.get('Content-Disposition')) ?? path.split('/').pop()!
-      const type = (response.headers.get('Content-Type') ?? '').split(';')[0].trim()
-      return new File([await response.arrayBuffer()], name, { type })
-    },
     onUnauthorized(listener) {
       unauthorizedListeners.add(listener)
       return () => unauthorizedListeners.delete(listener)
     },
   }
-}
-
-// The file name a Content-Disposition header gives, such as `jlpt-2026-11-11.csv`, or null.
-function fileName(contentDisposition: string | null): string | null {
-  if (!contentDisposition) return null
-  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(contentDisposition)
-  if (encoded) {
-    try {
-      return decodeURIComponent(encoded[1])
-    } catch {
-      // Malformed: the plain filename, if there is one, will do.
-    }
-  }
-  const plain = /filename="?([^";]+)"?/i.exec(contentDisposition)
-  return plain ? plain[1] : null
 }
