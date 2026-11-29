@@ -12,12 +12,9 @@ import type { Module, Registry } from '../core/module'
 import type { Push } from '../core/push'
 import type { Clipboard } from '../core/clipboard'
 import type { Services } from '../core/services'
-import type { Share } from '../core/share/share'
 import { createRoutes } from '../core/shell/routes'
 
-// A body given with its own headers, such as a CSV with its Content-Type and Content-Disposition, is
-// sent as it is.
-export type Answer = { status: number; body?: unknown; headers?: Record<string, string> }
+export type Answer = { status: number; body?: unknown }
 export type Sent = { method: string; path: string; body: unknown }
 
 // The API, faked at fetch: each "METHOD /path" answers as given (or as a function of the request's
@@ -35,12 +32,9 @@ export function fakeApi(answers: Answers) {
     sent.push({ method, path, body })
     if (!navigator.onLine) throw new TypeError('Load failed')
     const answer = answers[`${method} ${path}`] ?? { status: 404 }
-    const { status, body: answerBody, headers } = typeof answer === 'function' ? await answer(body, url.searchParams) : answer
+    const { status, body: answerBody } = typeof answer === 'function' ? await answer(body, url.searchParams) : answer
     if (answerBody === undefined) {
-      return new Response(null, { status, headers })
-    }
-    if (headers) {
-      return new Response(typeof answerBody === 'string' ? answerBody : JSON.stringify(answerBody), { status, headers })
+      return new Response(null, { status })
     }
     // The server sends its error messages as plain text.
     if (typeof answerBody === 'string') {
@@ -88,37 +82,6 @@ export function fakePush({ subscription = false, failing = false }: { subscripti
 // A device that holds no Push Subscription.
 export const noPush = fakePush().push
 
-// This device's share sheet, faked: every file shared or downloaded is recorded. `canShareFiles` is
-// false on a desktop, which gets a download instead. `answers` says how each share sheet ends, in
-// turn: shared (`'shared'`, and once they run out), closed by the Owner (`'cancelled'`), refused
-// by Safari because the tap was too long ago (`'not-allowed'`), or failed for any other reason
-// (`'failed'`, such as a file the share sheet won't take).
-export function fakeShare({
-  canShareFiles = true,
-  answers = [],
-}: { canShareFiles?: boolean; answers?: ('shared' | 'cancelled' | 'not-allowed' | 'failed')[] } = {}) {
-  const shared: File[] = []
-  const downloaded: File[] = []
-  const pending = [...answers]
-  const share: Share = {
-    canShareFiles: () => canShareFiles,
-    shareFiles: async (files) => {
-      const answer = pending.shift() ?? 'shared'
-      if (answer === 'cancelled') throw new DOMException('Share canceled', 'AbortError')
-      if (answer === 'not-allowed') throw new DOMException('The request is not allowed by the user agent.', 'NotAllowedError')
-      if (answer === 'failed') throw new TypeError('Not shareable')
-      shared.push(...files)
-    },
-    download: (file) => {
-      downloaded.push(file)
-    },
-  }
-  return { share, shared, downloaded }
-}
-
-// A device whose share sheet screens that don't test it leave alone.
-export const noShare = fakeShare().share
-
 // This device's clipboard, faked: every text copied is recorded. `fails` makes each copy fail, as
 // Safari's does when the page isn't focused.
 export function fakeClipboard({ fails = false }: { fails?: boolean } = {}) {
@@ -148,14 +111,13 @@ export function withProviders(
     api,
     passkeys = noPasskeys,
     push = noPush,
-    share = noShare,
     clipboard = noClipboard,
     leave = stay,
   }: GivenServices,
 ) {
   const queryClient = createQueryClient({ retry: false })
   return (
-    <CoreProvider api={api} passkeys={passkeys} push={push} share={share} clipboard={clipboard} leave={leave}>
+    <CoreProvider api={api} passkeys={passkeys} push={push} clipboard={clipboard} leave={leave}>
       <QueryClientProvider client={queryClient}>{app}</QueryClientProvider>
     </CoreProvider>
   )
@@ -168,9 +130,8 @@ export function renderApp(
   api: ReturnType<typeof fakeApi>['api'],
   push: Push = noPush,
   modules: Module[] = [],
-  share: Share = noShare,
 ) {
-  return renderAppWith(path, { api, push, modules, share })
+  return renderAppWith(path, { api, push, modules })
 }
 
 // The same, with each of Core's services given by name; those left out are fakes that do nothing.
