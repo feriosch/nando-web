@@ -2,6 +2,7 @@ import type { Module } from '../../core/module'
 import { Draw } from './Draw'
 import { BrushIcon } from './icon'
 import { KanjiLookup } from './KanjiLookup'
+import { JapaneseHomeCard } from './HomeCard'
 import { KanjiPage } from './KanjiPage'
 import { Review } from './Review'
 import { Search } from './Search'
@@ -27,7 +28,7 @@ export function createJapanese({ recognizer }: { recognizer: Recognizer }): Modu
       { path: 'lookup/:kanji', element: <KanjiLookup /> },
       { path: 'review/:deck', element: <Review /> },
     ],
-    homeCards: [],
+    homeCards: [{ id: 'japanese', Component: JapaneseHomeCard }],
     settingsSections: [{ id: 'japanese', title: 'Japanese', Component: JapaneseSettingsSection }],
   }
 }

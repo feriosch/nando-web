@@ -474,6 +474,11 @@ describe('A load that fails', () => {
   })
 })
 
+// The review settings the Japanese Settings Section also shows, as the server answers them.
+const reviewSettings: Answers = {
+  'GET /api/japanese/settings': { status: 200, body: { newCards: { recognition: 10, production: 10 }, desiredRetention: 0.9 } },
+}
+
 // The JLPT deck as GET /api/japanese/anki/jlpt.csv answers it.
 const deckCsv = '#separator:Comma\n#html:true\n#notetype:Benkyo Note Type V2\n#deck:JLPT Benkyo Deck V2\nw2,足跡,あしあと,"huella, pisada"\n'
 const deck: Answer = {
@@ -491,7 +496,7 @@ describe('Japanese Settings Section', () => {
   it('shares the JLPT deck as a CSV file named for today, for AnkiMobile', async () => {
     const user = userEvent.setup()
     const { share, shared } = fakeShare()
-    renderApp('/settings', fakeApi({ 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
+    renderApp('/settings', fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
 
     const section = await japaneseSection()
     expect(within(section).getByText('In AnkiMobile, set Existing notes to Update.')).toBeInTheDocument()
@@ -506,7 +511,7 @@ describe('Japanese Settings Section', () => {
   it('downloads the deck where the device has no share sheet for files', async () => {
     const user = userEvent.setup()
     const { share, shared, downloaded } = fakeShare({ canShareFiles: false })
-    renderApp('/settings', fakeApi({ 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
+    renderApp('/settings', fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
 
     await user.click(within(await japaneseSection()).getByRole('button', { name: 'Export JLPT deck' }))
 
@@ -519,7 +524,7 @@ describe('Japanese Settings Section', () => {
   it('says nothing when the Owner closes the share sheet, and shares again on the next tap', async () => {
     const user = userEvent.setup()
     const { share, shared } = fakeShare({ answers: ['cancelled'] })
-    renderApp('/settings', fakeApi({ 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
+    renderApp('/settings', fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
 
     const section = await japaneseSection()
     await user.click(within(section).getByRole('button', { name: 'Export JLPT deck' }))
@@ -538,6 +543,7 @@ describe('Japanese Settings Section', () => {
     const { share, shared } = fakeShare()
     let answered = 0
     const api = fakeApi({
+      ...reviewSettings,
       'GET /api/japanese/anki/jlpt.csv': () => (answered++ === 0 ? { status: 500, body: 'database unavailable' } : deck),
     }).api
     renderApp('/settings', api, noPush, [japanese], share)
@@ -558,7 +564,7 @@ describe('Japanese Settings Section', () => {
     const user = userEvent.setup()
     const { share, shared } = fakeShare()
     let answer: (answer: Answer) => void = () => {}
-    const { api, sent } = fakeApi({ 'GET /api/japanese/anki/jlpt.csv': () => new Promise<Answer>((resolve) => (answer = resolve)) })
+    const { api, sent } = fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': () => new Promise<Answer>((resolve) => (answer = resolve)) })
     renderApp('/settings', api, noPush, [japanese], share)
 
     const section = await japaneseSection()
@@ -577,7 +583,7 @@ describe('Japanese Settings Section', () => {
   it('offers to share the fetched deck with another tap when Safari refuses the first', async () => {
     const user = userEvent.setup()
     const { share, shared } = fakeShare({ answers: ['not-allowed'] })
-    const { api, sent } = fakeApi({ 'GET /api/japanese/anki/jlpt.csv': deck })
+    const { api, sent } = fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': deck })
     renderApp('/settings', api, noPush, [japanese], share)
 
     const section = await japaneseSection()
@@ -595,7 +601,7 @@ describe('Japanese Settings Section', () => {
   it("says the share sheet failed, not the fetch, when sharing goes wrong", async () => {
     const user = userEvent.setup()
     const { share } = fakeShare({ answers: ['failed'] })
-    renderApp('/settings', fakeApi({ 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
+    renderApp('/settings', fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': deck }).api, noPush, [japanese], share)
 
     const section = await japaneseSection()
     await user.click(within(section).getByRole('button', { name: 'Export JLPT deck' }))
@@ -607,7 +613,7 @@ describe('Japanese Settings Section', () => {
     const user = userEvent.setup()
     const { share, shared } = fakeShare()
     const hidden: Answer = { ...deck, headers: { 'Content-Type': 'text/csv; charset=utf-8' } }
-    renderApp('/settings', fakeApi({ 'GET /api/japanese/anki/jlpt.csv': hidden }).api, noPush, [japanese], share)
+    renderApp('/settings', fakeApi({ ...reviewSettings, 'GET /api/japanese/anki/jlpt.csv': hidden }).api, noPush, [japanese], share)
 
     await user.click(within(await japaneseSection()).getByRole('button', { name: 'Export JLPT deck' }))
 
