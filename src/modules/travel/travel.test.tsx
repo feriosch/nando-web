@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { fakeApi, renderAppWith, type Answers } from '../../test/app'
 import { travel } from '.'
@@ -145,6 +146,140 @@ describe('Trip page', () => {
     renderTravel('/travel/trips/gone', { 'GET /api/travel/trips/gone': { status: 404, body: 'no such Trip' } })
 
     expect(await screen.findByText(/This Trip is gone/)).toBeInTheDocument()
+  })
+})
+
+// A Stay as nando-server answers it, made up for tests.
+function stay(fields: Record<string, unknown> = {}) {
+  return {
+    id: 's1', fareId: 'f1', tripId: 't1', party: 'with_companion', checkId: 'c1', foundAt: '2026-11-22T12:00:00Z',
+    source: 'slicktrip', propertyId: 'p1', propertyName: 'Hotel One', area: 'By the beach', stars: 4, score: 8.5, reviews: 2400,
+    roomType: 'Standard King', breakfastIncluded: false, freeCancellationUntil: '2027-05-05T14:59:00Z', extras: [],
+    checkIn: '2027-05-12', checkOut: '2027-05-19', nights: 7, currency: 'JPY',
+    sourceTotal: 200000, sourceIncludes: 'no', estimatedTotal: 260000, taxes: 37000, resortFee: 23000, estimated: true,
+    bookingUrl: 'https://stays.example.com/1', tripTotal: 480461,
+    ...fields,
+  }
+}
+
+const stayStandard = {
+  minStars: 4, minScore: 8.2, minReviews: 1000, freeCancellation: true,
+  areas: 'Near the beach', propertyTypes: 'Hotels', mustHaves: ['A pool'], niceToHaves: ['A sea view', 'Breakfast'],
+}
+
+describe('Stays', () => {
+  const together = (fields: Record<string, unknown> = {}) =>
+    fare({ id: 'f1', party: 'with_companion', perPerson: 110231, total: 220461, leaveNeeded: { days: 5, withRemoteDays: 3 }, ...fields })
+
+  it('shows Trip Totals by week, switching to Fares, and each top Fare\'s best Stays', async () => {
+    const user = userEvent.setup()
+    renderTravel('/travel/trips/t1', {
+      'GET /api/travel/trips/t1': {
+        status: 200,
+        body: {
+          trip: { ...trip, parties: [{ key: 'with_companion', adults: 2 }], stays: true, stayStandard },
+          parties: [
+            {
+              key: 'with_companion', adults: 2, history: [{ day: '2026-11-22', perPerson: 110231 }],
+              byWeek: [
+                { week: '2027-05-10', fare: together(), tripTotal: { total: 480461, fare: together(), stay: stay() } },
+                { week: '2027-05-17', fare: together({ id: 'f2', perPerson: 100000, total: 200000 }), tripTotal: null },
+              ],
+              top: [{
+                ...together(),
+                stays: [
+                  stay({ extras: ['A sea view'], breakfastIncluded: true }),
+                  stay({ id: 's2', propertyName: 'Hotel Two', estimated: false, sourceIncludes: 'yes', sourceTotal: 300000, estimatedTotal: 300000, taxes: null, resortFee: null, freeCancellationUntil: null, tripTotal: 520461 }),
+                ],
+              }],
+              bestSingleTicket: null, verdicts: [], targetFare: null,
+            },
+          ],
+        },
+      },
+    })
+
+    const party = await screen.findByRole('region', { name: 'Together' })
+    expect(party).toHaveTextContent('4★ or more, score 8.2+ from 1,000 reviews, free cancellation')
+    expect(within(party).getByRole('listitem', { name: /Week of 10 May: trip total ≈¥480,461/ })).toBeInTheDocument()
+    expect(within(party).getByRole('listitem', { name: /Week of 17 May: no stay yet/ })).toBeInTheDocument()
+    await user.click(within(party).getByRole('radio', { name: 'Flights only' }))
+    expect(within(party).getByRole('listitem', { name: /Week of 17 May: ¥100,000/ })).toBeInTheDocument()
+
+    const stays = within(party).getByRole('list', { name: /Stays for/ })
+    const [first, second] = within(stays).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Hotel One')
+    expect(first).toHaveTextContent('4★ · 8.5 (2,400 reviews)')
+    expect(first).toHaveTextContent('A sea view')
+    expect(first).toHaveTextContent('Breakfast')
+    expect(first).toHaveTextContent('Free cancellation until 5 May')
+    expect(first).toHaveTextContent('Stay ≈¥260,000 (¥200,000 listed, before taxes)')
+    expect(first).toHaveTextContent('Trip ≈¥480,461')
+    expect(within(first).getByRole('link', { name: /Open Hotel One to book/ })).toHaveAttribute('href', 'https://stays.example.com/1')
+    expect(second).toHaveTextContent('Stay ¥300,000')
+    expect(second).not.toHaveTextContent('≈')
+    expect(second).toHaveTextContent('No free cancellation')
+    expect(second).toHaveTextContent('Trip ¥520,461')
+  })
+
+  it('shows no Stays, Trip Totals or switch for a Trip without Stays', async () => {
+    renderTravel('/travel/trips/t1', {
+      'GET /api/travel/trips/t1': {
+        status: 200,
+        body: {
+          trip: { ...trip, stays: false, stayStandard },
+          parties: [{
+            key: 'owner', adults: 1, history: [{ day: '2026-11-22', perPerson: 112000 }],
+            byWeek: [{ week: '2027-05-10', fare: fare(), tripTotal: null }],
+            top: [{ ...fare(), stays: null }],
+            bestSingleTicket: null, verdicts: [], targetFare: null,
+          }],
+        },
+      },
+    })
+
+    const party = await screen.findByRole('region', { name: 'Just you' })
+    expect(within(party).getByRole('listitem', { name: /Week of 10 May: ¥112,000/ })).toBeInTheDocument()
+    expect(within(party).queryByRole('radio')).toBeNull()
+    expect(within(party).queryByRole('list', { name: /Stays for/ })).toBeNull()
+    expect(party).not.toHaveTextContent('Trip ')
+  })
+
+  it('says when no Stay meets the Stay Standard yet', async () => {
+    renderTravel('/travel/trips/t1', {
+      'GET /api/travel/trips/t1': {
+        status: 200,
+        body: {
+          trip: { ...trip, parties: [{ key: 'with_companion', adults: 2 }], stays: true, stayStandard },
+          parties: [{
+            key: 'with_companion', adults: 2, history: [{ day: '2026-11-22', perPerson: 110231 }],
+            byWeek: [{ week: '2027-05-10', fare: together(), tripTotal: null }],
+            top: [{ ...together(), stays: [] }],
+            bestSingleTicket: null, verdicts: [], targetFare: null,
+          }],
+        },
+      },
+    })
+
+    const party = await screen.findByRole('region', { name: 'Together' })
+    expect(within(party).getByRole('list', { name: 'Top fares' })).toHaveTextContent('No stay found for these dates yet')
+  })
+
+  it('shows the best Trip Total on the Home Card', async () => {
+    renderTravel('/', {
+      'GET /api/travel/cards': {
+        status: 200,
+        body: {
+          cards: [
+            { tripId: 't1', name: 'Beach week', party: 'with_companion', perPerson: 110231, trend: 'down', bestTripTotal: { total: 480461, fare: together(), stay: stay() } },
+            { tripId: 't2', name: 'City break', party: 'owner', perPerson: 90000, trend: null, bestTripTotal: null },
+          ],
+        },
+      },
+    })
+
+    expect(await screen.findByRole('link', { name: /Beach week/ })).toHaveTextContent('With a stay ≈¥480,461 for 2')
+    expect(screen.getByRole('link', { name: /City break/ })).not.toHaveTextContent('With a stay')
   })
 })
 
