@@ -6,8 +6,8 @@ import type { Leave } from './leave'
 import type { Push } from './push'
 
 // What Core hands to every screen, Core's and every Module's: the API client, the device's
-// Passkeys, its old Push Subscription (only to drop it), its clipboard, and
-// leaving Nando for another site. <CoreProvider> provides them.
+// Passkeys, its old Push Subscription (only to drop it), its clipboard, and leaving Nando for
+// another site. <CoreProvider> provides them.
 export type Services = {
   api: ApiClient
   passkeys: Passkeys
@@ -33,7 +33,6 @@ export function useApi(): ApiClient {
 export function usePasskeys(): Passkeys {
   return useServices().passkeys
 }
-
 
 // Leaving Nando for another site, such as back to a Connector after the consent page.
 export function useLeave(): Leave {

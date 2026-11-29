@@ -14,9 +14,7 @@ import type { Clipboard } from '../core/clipboard'
 import type { Services } from '../core/services'
 import { createRoutes } from '../core/shell/routes'
 
-// A body given with its own headers, such as a file with its own Content-Type, is
-// sent as it is.
-export type Answer = { status: number; body?: unknown; headers?: Record<string, string> }
+export type Answer = { status: number; body?: unknown }
 export type Sent = { method: string; path: string; body: unknown }
 
 // The API, faked at fetch: each "METHOD /path" answers as given (or as a function of the request's
@@ -34,12 +32,9 @@ export function fakeApi(answers: Answers) {
     sent.push({ method, path, body })
     if (!navigator.onLine) throw new TypeError('Load failed')
     const answer = answers[`${method} ${path}`] ?? { status: 404 }
-    const { status, body: answerBody, headers } = typeof answer === 'function' ? await answer(body, url.searchParams) : answer
+    const { status, body: answerBody } = typeof answer === 'function' ? await answer(body, url.searchParams) : answer
     if (answerBody === undefined) {
-      return new Response(null, { status, headers })
-    }
-    if (headers) {
-      return new Response(typeof answerBody === 'string' ? answerBody : JSON.stringify(answerBody), { status, headers })
+      return new Response(null, { status })
     }
     // The server sends its error messages as plain text.
     if (typeof answerBody === 'string') {
