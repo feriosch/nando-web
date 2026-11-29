@@ -81,6 +81,8 @@ describe('Japanese Settings Section', () => {
     const retention = screen.getByLabelText('Desired retention (%)')
     expect(retention).toHaveValue('90')
     expect(screen.getByText('Higher retention brings Cards back sooner: more Reviews a day.')).toBeInTheDocument()
+    // One landmark for the group: the form, named by its heading.
+    expect(screen.queryByRole('region', { name: 'Review' })).not.toBeInTheDocument()
 
     await user.clear(recognition)
     await user.type(recognition, '20')

@@ -36,13 +36,14 @@ function ReviewSettingsGroup() {
   const loaded = useLoadedSinceMount(settings)
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId}>
+    <>
       <SectionHeader as="h3" id={headingId}>
         Review
       </SectionHeader>
       {settings.isError && <LoadProblem message="Couldn't load the review settings." retry={() => void settings.refetch()} />}
+      {/* The form is the group's one landmark, named by its heading. */}
       {loaded && settings.data && <ReviewSettingsForm saved={settings.data} labelledBy={headingId} />}
-    </section>
+    </>
   )
 }
 
