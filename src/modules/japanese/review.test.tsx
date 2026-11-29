@@ -26,6 +26,7 @@ type Card = {
   grades: Record<'again' | 'hard' | 'good' | 'easy', { due: string; label: string }>
   front: Side
   back: Side
+  leech?: { wordRequest: string | null } | null
 }
 type Deck = { reviewDay: string; card: Card | null; due: number; newLeft: number; reviewed: number; nextAt: string | null }
 
@@ -371,7 +372,7 @@ describe('A Leech', () => {
   it('carries a badge, and asks Claude to improve its Word from the back', async () => {
     const user = userEvent.setup()
     const { sent } = renderReview('/japanese/review/recognition', {
-      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: null } } as Card)),
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: null } })),
       'POST /api/japanese/word-requests': { status: 201, body: { id: 'r9', text: '一層', kind: 'improve', group: null, wordId: 'w1', state: 'pending', attempts: 0, answer: null, summary: null, suggestions: [], question: null, choices: [], leeches: ['recognition'] } },
     })
 
@@ -396,7 +397,7 @@ describe('A Leech', () => {
   it('says Claude was asked when a Word Request is open for it', async () => {
     const user = userEvent.setup()
     renderReview('/japanese/review/recognition', {
-      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: 'r9' } } as Card)),
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: 'r9' } })),
     })
 
     await user.click(await screen.findByRole('button', { name: 'Show answer' }))
@@ -407,7 +408,7 @@ describe('A Leech', () => {
 
   it('has no badge on a Card that is not one', async () => {
     renderReview('/japanese/review/recognition', {
-      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, leech: null } as Card)),
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, leech: null })),
     })
 
     await screen.findByRole('button', { name: 'Show answer' })
@@ -418,7 +419,7 @@ describe('A Leech', () => {
     const user = userEvent.setup()
     let fails = true
     renderReview('/japanese/review/recognition', {
-      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: null } } as Card)),
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: null } })),
       'POST /api/japanese/word-requests': () =>
         fails
           ? { status: 500 }

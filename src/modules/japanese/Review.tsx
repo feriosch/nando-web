@@ -135,7 +135,11 @@ function DeckReview({ deck }: { deck: DeckName }) {
 function AskAboutLeech({ card, asked }: { card: Card; asked: boolean }) {
   const ask = useAskClaude()
   if (asked || ask.isSuccess) {
-    return <p className="mt-5 mb-0 text-[15px] text-sub">Asked Claude</p>
+    return (
+      <p role="status" className="mt-5 mb-0 text-[15px] text-sub">
+        Asked Claude
+      </p>
+    )
   }
   return (
     <div className="mt-5 flex flex-col items-center gap-2">

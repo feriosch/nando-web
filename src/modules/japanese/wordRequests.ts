@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, type ApiClient } from '../../core/api/client'
 import { useApi } from '../../core/services'
+import { deckKey, type Deck, type DeckName } from './reviews'
 
 // Word Requests: the Owner's asks for Claude to add a word or improve a Word, as nando-server's
 // internal/japanese/API.md documents them (ADR 0006).
@@ -21,12 +22,12 @@ export type WordRequest = {
   question: string | null
   choices: string[]
   // For an improve asked from Leeches, their Decks.
-  leeches: ('recognition' | 'production')[]
+  leeches: DeckName[]
 }
 
 // What the Owner asks: to add `text`, found in `group`, or to improve the Word `wordId`.
 // An improve asked from a Leech names its Card's Deck in `leech`.
-export type Ask = { kind: 'add'; text: string; group: string } | { kind: 'improve'; wordId: string; leech?: 'recognition' | 'production' }
+export type Ask = { kind: 'add'; text: string; group: string } | { kind: 'improve'; wordId: string; leech?: DeckName }
 
 // What came of asking: the Word Request, and whether an open one already asked the same, in which
 // case it is that one, as it is, and no second one was made.
@@ -41,8 +42,18 @@ export function useAskClaude() {
       const { status, body } = await api.postWithStatus<WordRequest>('/api/japanese/word-requests', ask)
       return { wordRequest: body, alreadyAsked: status === 200 }
     },
-    // The Pending strip shows the new Word Request at once.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wordRequestsKey }),
+    // The Pending strip shows the new Word Request at once, and a Leech asked about keeps saying
+    // so, even once its Card has been graded and comes back before its Deck loads again.
+    onSuccess: ({ wordRequest }, ask) => {
+      if (ask.kind === 'improve' && ask.leech) {
+        queryClient.setQueryData<Deck>(deckKey(ask.leech), (shown) =>
+          shown?.card?.wordId === ask.wordId && shown.card.leech
+            ? { ...shown, card: { ...shown.card, leech: { wordRequest: wordRequest.id } } }
+            : shown,
+        )
+      }
+      return queryClient.invalidateQueries({ queryKey: wordRequestsKey })
+    },
   })
 }
 
