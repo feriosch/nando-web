@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
 import { Link, Navigate, useParams } from 'react-router'
+import { ApiError } from '../../core/api/client'
 import { useApi } from '../../core/services'
 import type { CoreSettings } from '../../core/settings/settings'
 import { LoadProblem } from '../../core/shell/LoadProblem'
@@ -48,22 +49,30 @@ function DeckReview({ deck }: { deck: DeckName }) {
   // Whether there is a grade to take back: one given on this screen since the last Undo.
   const [canUndo, setCanUndo] = useState(false)
   const card = next.data?.card ?? null
-  // A new Card, or the same one back (after Again, or Undo), starts on its front.
-  const [shownFor, setShownFor] = useState(next.data)
-  if (shownFor !== next.data) {
-    setShownFor(next.data)
+  // A new Card, or the same one back after a grade (Again) or an Undo, starts on its front; the
+  // same Card loaded again, with nothing graded, stays as it is.
+  const shown = `${card?.id}/${next.data?.reviewed}`
+  const [shownFor, setShownFor] = useState(shown)
+  if (shownFor !== shown) {
+    setShownFor(shown)
     setFlipped(false)
   }
-  useReloadAt(next.data?.nextAt ?? null, () => void next.refetch())
+  useReloadAt(next.data?.nextAt ?? null, next.dataUpdatedAt, () => void next.refetch())
 
   const busy = grade.isPending || undo.isPending
   const sendGrade = (g: Grade) => {
     if (!card || busy) return
+    undo.reset()
     grade.mutate({ card, grade: g }, { onSuccess: () => setCanUndo(true) })
   }
   const sendUndo = () => {
     if (busy) return
-    undo.mutate(undefined, { onSettled: () => setCanUndo(false) })
+    grade.reset()
+    undo.mutate(undefined, {
+      onSuccess: () => setCanUndo(false),
+      // Kept to try again, unless the server says there is nothing to undo.
+      onError: (error) => error instanceof ApiError && error.status === 409 && setCanUndo(false),
+    })
   }
 
   return (
@@ -87,33 +96,28 @@ function DeckReview({ deck }: { deck: DeckName }) {
       {next.isError && !next.data && <LoadProblem message="Couldn't load this Deck." retry={() => void next.refetch()} />}
       {next.data && !card && <Done deck={next.data} />}
       {card && (
-        <>
-          {flipped ? (
-            <section aria-label="Card" className="rounded-[22px] bg-surface px-5 py-7 text-center">
-              <Face card={card} flipped />
-            </section>
-          ) : (
+        // The Card is read out on its own; on its front, a button over the whole of it flips it.
+        <div className={`relative rounded-[22px] bg-surface px-5 pt-7 text-center ${flipped ? 'pb-7' : 'flex min-h-[45vh] flex-col justify-center pb-16'}`}>
+          <section aria-label="Card">
+            <Face card={card} flipped={flipped} />
+          </section>
+          {!flipped && (
             <AriaButton
               aria-label="Show answer"
               onPress={() => setFlipped(true)}
-              className="block min-h-[45vh] w-full rounded-[22px] bg-surface px-5 py-7 text-center font-normal text-ink data-[pressed]:opacity-80"
+              className="absolute inset-0 flex w-full items-end justify-center rounded-[22px] border-0 bg-transparent pb-7 text-[13px] font-normal text-sub data-[pressed]:bg-ink/5"
             >
-              <section aria-label="Card">
-                <Face card={card} flipped={false} />
-              </section>
-              <p aria-hidden className="mt-8 mb-0 text-[13px] text-sub">
-                Tap to show the answer
-              </p>
+              <span aria-hidden>Tap to show the answer</span>
             </AriaButton>
           )}
-          {(grade.isError || undo.isError) && (
-            <p role="alert" className="mx-4 mt-3 mb-0 text-center text-[15px] text-sub">
-              {grade.isError ? "Couldn't save that grade. Grade it again." : "Couldn't undo. Try again."}
-            </p>
-          )}
-          {flipped && <GradeButtons card={card} disabled={busy} onGrade={sendGrade} />}
-        </>
+        </div>
       )}
+      {(grade.isError || undo.isError) && (
+        <p role="alert" className="mx-4 mt-3 mb-0 text-center text-[15px] text-sub">
+          {grade.isError ? "Couldn't save that grade. Grade it again." : "Couldn't undo. Try again."}
+        </p>
+      )}
+      {card && flipped && <GradeButtons card={card} disabled={busy} onGrade={sendGrade} />}
     </>
   )
 }
@@ -138,15 +142,21 @@ function useOwnerTime(at: string | null): string | undefined {
   return new Intl.DateTimeFormat('en-GB', { timeZone: settings.data.timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(at))
 }
 
-// Calls `reload` at `at`, when the next learning Card is due.
-function useReloadAt(at: string | null, reload: () => void) {
+// How early the server shows a learning Card when nothing else is left, as Anki learns ahead.
+const learnAheadMs = 20 * 60 * 1000
+
+// Calls `reload` once the learning Card due at `at` can be shown, 20 minutes before it is due, and
+// again a minute after each answer that still has none (`loadedAt`), such as when this phone's
+// clock runs ahead of the server's.
+function useReloadAt(at: string | null, loadedAt: number, reload: () => void) {
   useEffect(() => {
     if (!at) return
-    const timer = setTimeout(reload, Math.max(0, new Date(at).getTime() - Date.now()))
+    const wait = Math.max(new Date(at).getTime() - learnAheadMs - Date.now(), 60 * 1000)
+    const timer = setTimeout(reload, wait)
     return () => clearTimeout(timer)
-    // `reload` is a fresh function each render; the time alone decides the timer.
+    // `reload` is a fresh function each render; the time and the last answer decide the timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at])
+  }, [at, loadedAt])
 }
 
 const gradeNames: Record<Grade, string> = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' }

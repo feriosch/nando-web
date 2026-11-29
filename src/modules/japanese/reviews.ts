@@ -75,14 +75,16 @@ export type Deck = {
 
 export const deckKey = (deck: DeckName) => ['japanese', 'decks', deck]
 
-// The Deck's next Card. Not loaded again by itself while a Card is on screen (focus and mount), so
-// a Card being looked at never changes under the Owner; grading and Undo answer the Deck afresh.
+// The Deck's next Card, loaded again when a screen showing it opens, but not when Nando comes back
+// to the foreground or online, so a Card being looked at never changes under the Owner; grading
+// and Undo answer the Deck afresh.
 export function useDeck(deck: DeckName) {
   const api = useApi()
   return useQuery({
     queryKey: deckKey(deck),
     queryFn: () => api.get<Deck>(`/api/japanese/decks/${deck}/next`),
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
 }
 
@@ -91,6 +93,8 @@ export function useGrade(deck: DeckName) {
   const api = useApi()
   const queryClient = useQueryClient()
   return useMutation({
+    // A load of the Deck sent before the grade would answer with the Card before it.
+    onMutate: () => queryClient.cancelQueries({ queryKey: deckKey(deck) }),
     mutationFn: ({ card, grade }: { card: Card; grade: Grade }) =>
       api.post<Deck>(`/api/japanese/cards/${encodeURIComponent(card.id)}/reviews`, { grade }),
     onSuccess: (answer) => queryClient.setQueryData(deckKey(deck), answer),
@@ -102,6 +106,7 @@ export function useUndo(deck: DeckName) {
   const api = useApi()
   const queryClient = useQueryClient()
   return useMutation({
+    onMutate: () => queryClient.cancelQueries({ queryKey: deckKey(deck) }),
     mutationFn: () => api.post<Deck>(`/api/japanese/decks/${deck}/undo`),
     onSuccess: (answer) => queryClient.setQueryData(deckKey(deck), answer),
   })

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { fakeApi, noPush, renderApp, type Answer, type Answers } from '../../test/app'
+import { fakeApi, fakeConnection, noPush, renderApp, type Answer, type Answers } from '../../test/app'
 import { japanese } from '.'
 
 // The Review API's shapes, as nando-server's internal/japanese/API.md documents them.
@@ -248,6 +248,105 @@ describe('Review', () => {
     expect(back).toContain('一段と')
     expect(back).toContain('más coloquial')
     expect(back).not.toContain('■')
+  })
+
+  it('keeps Undo when it fails, to try again, and clears the problem once something works', async () => {
+    const user = userEvent.setup()
+    let undoFails = true
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+      'POST /api/japanese/cards/c1/reviews': { status: 201, body: deck(ashiato) },
+      'POST /api/japanese/decks/recognition/undo': () => (undoFails ? { status: 500 } : ok(deck(ichisou))),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    await user.click(screen.getByRole('button', { name: 'Good, 10m' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't undo. Try again.")
+    undoFails = false
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(cardText()).toBe('一層'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says when Undo fails on the done screen', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+      'POST /api/japanese/cards/c1/reviews': { status: 201, body: deck(null) },
+      'POST /api/japanese/decks/recognition/undo': { status: 409, body: 'nothing to undo' },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    await user.click(screen.getByRole('button', { name: 'Good, 10m' }))
+    await screen.findByText('All done for this Review Day.')
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't undo. Try again.")
+    // Nothing left to undo: the server said so.
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a flipped Card flipped when the Deck loads again with it, as after the connection comes back', async () => {
+    const user = userEvent.setup()
+    const connection = fakeConnection({ online: true })
+    let loads = 0
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': () => {
+        loads++
+        // The same Card, its due times a little later, as a reload a moment after answers it.
+        return ok(deck({ ...ichisou, grades: { ...grades, again: { due: `2026-11-29T20:0${loads}:00+09:00`, label: '1m' } } }))
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    connection.goOffline()
+    connection.goOnline()
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('group', { name: 'Grade' })).toBeInTheDocument()
+    expect(cardText()).toContain('aún más')
+  })
+
+  it('reads the Card out apart from the button that flips it', async () => {
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+    })
+
+    const showAnswer = await screen.findByRole('button', { name: 'Show answer' })
+    expect(within(showAnswer).queryByRole('region')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Card' })).toHaveTextContent('一層')
+  })
+
+  it('keeps the graded Deck when a reload sent before the grade answers after it', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    let loads = 0
+    renderReview('/japanese', {
+      'GET /api/japanese/decks/recognition/next': () => {
+        loads++
+        if (loads === 1) return ok(deck(ichisou))
+        // Opening the Deck loads it again; this answer, from before the grade, comes late.
+        return new Promise((resolve) => {
+          release = () => resolve(ok(deck(ichisou)))
+        })
+      },
+      'GET /api/japanese/decks/production/next': ok(deck(null)),
+      'POST /api/japanese/cards/c1/reviews': { status: 201, body: deck(ashiato, { reviewed: 1 }) },
+    })
+    const review = await screen.findByRole('list', { name: 'Review' })
+    await waitFor(() => expect(within(review).getByRole('link', { name: /Recognition/ })).toHaveTextContent('3 due'))
+    await user.click(within(review).getByRole('link', { name: /Recognition/ }))
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    await user.click(screen.getByRole('button', { name: 'Good, 10m' }))
+    await waitFor(() => expect(cardText()).toBe('足跡'))
+
+    release()
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(cardText()).toBe('足跡')
+    expect(screen.getByText('3 due · 7 new · 1 reviewed')).toBeInTheDocument()
   })
 
   it('opens each Deck from Japanese search, with what is due', async () => {
