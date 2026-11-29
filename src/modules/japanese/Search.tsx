@@ -14,6 +14,7 @@ import { AddWithClaudeForm, AskedStatus } from './withClaude'
 import type { Asked } from './wordRequests'
 import type { SearchResults } from './japanese'
 import { Pending } from './Pending'
+import { DeckLinks } from './Review'
 import { KanjiRowLink, WordRowLink } from './rows'
 
 // How long typing has to pause before the search is sent.
@@ -91,6 +92,7 @@ export function Search() {
       </form>
       <Pending />
       {empty && <EmptyNote>Search your Words and Kanji in kanji, kana or Spanish.</EmptyNote>}
+      {empty && <DeckLinks />}
       {failed && <LoadProblem message="Couldn't search." retry={() => search.refetch()} />}
       {foundNothing && <EmptyNote>Nothing found for “{q}”.</EmptyNote>}
       {foundNoWord &&

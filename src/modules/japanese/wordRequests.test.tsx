@@ -124,7 +124,8 @@ describe('Pending strip', () => {
     expect(await screen.findByRole('searchbox', { name: 'Search' })).toBeInTheDocument()
     await expect.poll(() => sent).toContainEqual({ method: 'GET', path: '/api/japanese/word-requests', body: undefined })
     expect(screen.queryByRole('heading', { name: 'Pending' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    // The only list is the Decks to review.
+    expect(screen.getAllByRole('list')).toEqual([screen.getByRole('list', { name: 'Review' })])
   })
 
   it('shows each Word Request as it stands', async () => {

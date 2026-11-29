@@ -1,0 +1,267 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { fakeApi, noPush, renderApp, type Answer, type Answers } from '../../test/app'
+import { japanese } from '.'
+
+// The Review API's shapes, as nando-server's internal/japanese/API.md documents them.
+type Related = { kind: string; word: string; level: string | null; nuanceTags: string[]; note: string | null }
+type Side = {
+  word: string | null
+  reading: string | null
+  definition: string | null
+  type: string | null
+  flags: string[]
+  usage: string[]
+  sentence: string | null
+  translation: string | null
+  notes: string | null
+  related: Related[]
+}
+type Card = {
+  id: string
+  wordId: string
+  deck: 'recognition' | 'production'
+  state: string
+  grades: Record<'again' | 'hard' | 'good' | 'easy', { due: string; label: string }>
+  front: Side
+  back: Side
+}
+type Deck = { reviewDay: string; card: Card | null; due: number; newLeft: number; reviewed: number; nextAt: string | null }
+
+const none: Side = {
+  word: null,
+  reading: null,
+  definition: null,
+  type: null,
+  flags: [],
+  usage: [],
+  sentence: null,
+  translation: null,
+  notes: null,
+  related: [],
+}
+
+const ichisouBack: Side = {
+  word: '一層',
+  reading: 'いっそう',
+  definition: 'aún más',
+  type: '副',
+  flags: ['common'],
+  usage: ['formal'],
+  sentence: '雨が一層強くなった。',
+  translation: 'La lluvia se hizo aún más fuerte.',
+  notes: 'Más formal que もっと.',
+  related: [{ kind: 'synonym', word: '一段と', level: 'N2', nuanceTags: ['casual'], note: 'más coloquial' }],
+}
+
+const grades: Card['grades'] = {
+  again: { due: '2026-11-29T20:01:00+09:00', label: '1m' },
+  hard: { due: '2026-11-29T20:06:00+09:00', label: '6m' },
+  good: { due: '2026-11-29T20:10:00+09:00', label: '10m' },
+  easy: { due: '2026-12-07T20:00:00+09:00', label: '8d' },
+}
+
+const ichisou: Card = {
+  id: 'c1',
+  wordId: 'w1',
+  deck: 'recognition',
+  state: 'new',
+  grades,
+  front: { ...none, word: '一層' },
+  back: ichisouBack,
+}
+
+const ashiato: Card = {
+  id: 'c2',
+  wordId: 'w2',
+  deck: 'recognition',
+  state: 'review',
+  grades,
+  front: { ...none, word: '足跡' },
+  back: { ...none, word: '足跡', reading: 'あしあと', definition: 'huella' },
+}
+
+const ichisouProduction: Card = {
+  ...ichisou,
+  id: 'c3',
+  deck: 'production',
+  front: {
+    ...none,
+    definition: 'aún más',
+    type: '副',
+    flags: ['common'],
+    usage: ['formal'],
+    notes: 'Más formal que もっと.',
+    related: [{ kind: 'synonym', word: '■段と', level: 'N2', nuanceTags: ['casual'], note: null }],
+  },
+}
+
+function deck(card: Card | null, fields: Partial<Deck> = {}): Deck {
+  return { reviewDay: '2026-11-29', card, due: 3, newLeft: 7, reviewed: 0, nextAt: null, ...fields }
+}
+
+function ok(body: unknown): Answer {
+  return { status: 200, body }
+}
+
+function renderReview(path: string, answers: Answers) {
+  const fake = fakeApi({
+    'GET /api/japanese/word-requests': ok([]),
+    'GET /api/settings': ok({ timeZone: 'Asia/Tokyo', heightCm: null }),
+    ...answers,
+  })
+  const router = renderApp(path, fake.api, noPush, [japanese])
+  return { ...fake, router }
+}
+
+// What the Card on screen says, as a screen reader would go through it.
+function cardText(): string {
+  return screen.getByRole('region', { name: 'Card' }).textContent ?? ''
+}
+
+describe('Review', () => {
+  it('shows the front, flips to the back, and grades the Card', async () => {
+    const user = userEvent.setup()
+    const { sent } = renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+      'POST /api/japanese/cards/c1/reviews': { status: 201, body: deck(ashiato, { reviewed: 1, newLeft: 6 }) },
+    })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recognition' })).toBeInTheDocument()
+    expect(await screen.findByText('3 due · 7 new · 0 reviewed')).toBeInTheDocument()
+    await waitFor(() => expect(cardText()).toBe('一層'))
+    expect(screen.queryByRole('button', { name: /Good/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+
+    const text = cardText()
+    for (const part of ['一層', 'いっそう', 'aún más', '副', 'common', 'formal', '雨が一層強くなった。', 'La lluvia se hizo aún más fuerte.', 'Más formal que もっと.', '一段と', 'N2', 'casual', 'más coloquial']) {
+      expect(text).toContain(part)
+    }
+    const buttons = within(screen.getByRole('group', { name: 'Grade' })).getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toEqual(['Again1m', 'Hard6m', 'Good10m', 'Easy8d'])
+
+    await user.click(screen.getByRole('button', { name: 'Good, 10m' }))
+
+    await waitFor(() => expect(cardText()).toBe('足跡'))
+    expect(sent.filter((s) => s.method === 'POST')).toEqual([{ method: 'POST', path: '/api/japanese/cards/c1/reviews', body: { grade: 'good' } }])
+    expect(screen.getByText('3 due · 6 new · 1 reviewed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show answer' })).toBeInTheDocument()
+  })
+
+  it('grades once however fast the button is tapped', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => {}
+    const { sent } = renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+      'POST /api/japanese/cards/c1/reviews': () =>
+        new Promise((resolve) => {
+          release = () => resolve({ status: 201, body: deck(ashiato) })
+        }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    const good = screen.getByRole('button', { name: 'Good, 10m' })
+    await user.click(good)
+    await user.click(good)
+    release()
+
+    await waitFor(() => expect(cardText()).toBe('足跡'))
+    expect(sent.filter((s) => s.method === 'POST')).toHaveLength(1)
+  })
+
+  it('undoes the last grade, showing that Card again', async () => {
+    const user = userEvent.setup()
+    const { sent } = renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+      'POST /api/japanese/cards/c1/reviews': { status: 201, body: deck(ashiato) },
+      'POST /api/japanese/decks/recognition/undo': ok(deck(ichisou)),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Easy, 8d' }))
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    await waitFor(() => expect(cardText()).toBe('一層'))
+    expect(sent.at(-1)).toEqual({ method: 'POST', path: '/api/japanese/decks/recognition/undo', body: undefined })
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show answer' })).toBeInTheDocument()
+  })
+
+  it('says when the Deck is done for the Review Day', async () => {
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(null, { due: 0, newLeft: 0, reviewed: 40 })),
+    })
+
+    expect(await screen.findByText('All done for this Review Day.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Card' })).not.toBeInTheDocument()
+  })
+
+  it('says when the next learning Card is due', async () => {
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(null, { nextAt: '2026-11-29T12:45:00Z' })),
+    })
+
+    // 12:45 UTC is 21:45 in Tokyo, the Owner Time Zone.
+    expect(await screen.findByText('Next Card at 21:45.')).toBeInTheDocument()
+  })
+
+  it('keeps the Card when a grade fails, to try again', async () => {
+    const user = userEvent.setup()
+    let fail = true
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+      'POST /api/japanese/cards/c1/reviews': () => (fail ? { status: 500 } : { status: 201, body: deck(ashiato) }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    await user.click(screen.getByRole('button', { name: 'Hard, 6m' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that grade. Grade it again.")
+    expect(cardText()).toContain('aún más')
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Hard, 6m' }))
+    await waitFor(() => expect(cardText()).toBe('足跡'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows a Production Card meaning first, with the shared Kanji masked, and the Word once flipped', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/production', {
+      'GET /api/japanese/decks/production/next': ok(deck({ ...ichisouProduction })),
+    })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Production' })).toBeInTheDocument()
+    await waitFor(() => expect(cardText()).toContain('aún más'))
+    const front = cardText()
+    expect(front).toContain('■段と')
+    expect(front).not.toContain('一層')
+    expect(front).not.toContain('más coloquial')
+
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+
+    const back = cardText()
+    expect(back).toContain('一層')
+    expect(back).toContain('いっそう')
+    expect(back).toContain('一段と')
+    expect(back).toContain('más coloquial')
+    expect(back).not.toContain('■')
+  })
+
+  it('opens each Deck from Japanese search, with what is due', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou, { due: 12, newLeft: 7 })),
+      'GET /api/japanese/decks/production/next': ok(deck(null, { due: 0, newLeft: 0 })),
+    })
+
+    const review = await screen.findByRole('list', { name: 'Review' })
+    await waitFor(() => expect(within(review).getAllByRole('link').map((l) => l.textContent)).toEqual(['Recognition12 due · 7 new', 'ProductionDone']))
+
+    await user.click(within(review).getByRole('link', { name: /Recognition/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recognition' })).toBeInTheDocument()
+  })
+})

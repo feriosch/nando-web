@@ -109,13 +109,13 @@ describe('Search', () => {
     expect(page.y).toBe(0)
   })
 
-  it('shows a hint of what can be searched while the field is empty, and nothing else', async () => {
+  it('shows a hint of what can be searched while the field is empty, and only the Decks to review', async () => {
     const user = userEvent.setup()
     const { sent } = renderJapanese('/japanese', searchServer({ 足: { words: [ashi], kanji: [ashiKanji] } }))
 
     const field = await screen.findByRole('searchbox', { name: 'Search' })
     expect(screen.getByText('Search your Words and Kanji in kanji, kana or Spanish.')).toBeInTheDocument()
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('list')).toEqual([screen.getByRole('list', { name: 'Review' })])
 
     await user.type(field, '足')
     await screen.findByRole('list', { name: 'Words' })
@@ -123,7 +123,7 @@ describe('Search', () => {
 
     await user.clear(field)
     expect(await screen.findByText('Search your Words and Kanji in kanji, kana or Spanish.')).toBeInTheDocument()
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('list')).toEqual([screen.getByRole('list', { name: 'Review' })])
     // An empty field never searches.
     expect(sent.filter((request) => request.path === '/api/japanese/search')).toHaveLength(1)
   })
