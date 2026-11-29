@@ -7,6 +7,7 @@ import { useApi } from '../../core/services'
 import type { CoreSettings } from '../../core/settings/settings'
 import { LoadProblem } from '../../core/shell/LoadProblem'
 import { useBackLink } from '../../core/ui/cameFrom'
+import { Button } from '../../core/ui/Button'
 import { EmptyNote } from '../../core/ui/Notice'
 import { ScreenHeader } from '../../core/ui/ScreenHeader'
 import { GroupedList, SectionHeader, rowLinkClasses } from '../../core/ui/List'
@@ -14,6 +15,7 @@ import { lucideProps } from '../../core/ui/icons'
 import { ChevronRight } from 'lucide-react'
 import { Chip, type ChipTone } from './chips'
 import { words } from './japanese'
+import { askProblem, useAskClaude } from './wordRequests'
 import {
   deckNames,
   deckTitles,
@@ -98,9 +100,15 @@ function DeckReview({ deck }: { deck: DeckName }) {
       {card && (
         // The Card is read out on its own; on its front, a button over the whole of it flips it.
         <div className={`relative rounded-[22px] bg-surface px-5 pt-7 text-center ${flipped ? 'pb-7' : 'flex min-h-[45vh] flex-col justify-center pb-16'}`}>
+          {card.leech && (
+            <p className="mt-0 mb-3">
+              <Chip tone="n1">Leech</Chip>
+            </p>
+          )}
           <section aria-label="Card">
             <Face card={card} flipped={flipped} />
           </section>
+          {flipped && card.leech && <AskAboutLeech key={card.id} card={card} asked={card.leech.wordRequest !== null} />}
           {!flipped && (
             <AriaButton
               aria-label="Show answer"
@@ -119,6 +127,31 @@ function DeckReview({ deck }: { deck: DeckName }) {
       )}
       {card && flipped && <GradeButtons card={card} disabled={busy} onGrade={sendGrade} />}
     </>
+  )
+}
+
+// On a Leech's answer: a button asking Claude to improve its Word for this direction, or, once
+// asked, that it was. Grading never waits for it.
+function AskAboutLeech({ card, asked }: { card: Card; asked: boolean }) {
+  const ask = useAskClaude()
+  if (asked || ask.isSuccess) {
+    return <p className="mt-5 mb-0 text-[15px] text-sub">Asked Claude</p>
+  }
+  return (
+    <div className="mt-5 flex flex-col items-center gap-2">
+      <Button
+        variant="quiet"
+        isDisabled={ask.isPending}
+        onPress={() => ask.mutate({ kind: 'improve', wordId: card.wordId, leech: card.deck })}
+      >
+        Ask Claude to improve
+      </Button>
+      {ask.isError && (
+        <p role="alert" className="my-0 text-[13px] text-sub">
+          {askProblem(ask.error)}
+        </p>
+      )}
+    </div>
   )
 }
 

@@ -59,6 +59,9 @@ export type Card = {
   grades: Record<Grade, { due: string; label: string }>
   front: CardSide
   back: CardSide
+  // Null unless the Card is a Leech: forgotten 8 times, or 4 more since Claude last improved its
+  // Word for it. `wordRequest` is the open improve Word Request asked for it, or null.
+  leech: { wordRequest: string | null } | null
 }
 
 // A Deck as GET /api/japanese/decks/{deck}/next answers it: its next Card, or null when there is

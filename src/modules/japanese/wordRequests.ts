@@ -20,10 +20,13 @@ export type WordRequest = {
   suggestions: string[]
   question: string | null
   choices: string[]
+  // For an improve asked from Leeches, their Decks.
+  leeches: ('recognition' | 'production')[]
 }
 
 // What the Owner asks: to add `text`, found in `group`, or to improve the Word `wordId`.
-export type Ask = { kind: 'add'; text: string; group: string } | { kind: 'improve'; wordId: string }
+// An improve asked from a Leech names its Card's Deck in `leech`.
+export type Ask = { kind: 'add'; text: string; group: string } | { kind: 'improve'; wordId: string; leech?: 'recognition' | 'production' }
 
 // What came of asking: the Word Request, and whether an open one already asked the same, in which
 // case it is that one, as it is, and no second one was made.
