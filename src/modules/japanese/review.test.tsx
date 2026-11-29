@@ -26,6 +26,7 @@ type Card = {
   grades: Record<'again' | 'hard' | 'good' | 'easy', { due: string; label: string }>
   front: Side
   back: Side
+  leech?: { wordRequest: string | null } | null
 }
 type Deck = { reviewDay: string; card: Card | null; due: number; newLeft: number; reviewed: number; nextAt: string | null }
 
@@ -362,5 +363,75 @@ describe('Review', () => {
     await user.click(within(review).getByRole('link', { name: /Recognition/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Recognition' })).toBeInTheDocument()
+  })
+})
+
+describe('A Leech', () => {
+  const leech: Card = { ...ichisou, state: 'review' }
+
+  it('carries a badge, and asks Claude to improve its Word from the back', async () => {
+    const user = userEvent.setup()
+    const { sent } = renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: null } })),
+      'POST /api/japanese/word-requests': { status: 201, body: { id: 'r9', text: '一層', kind: 'improve', group: null, wordId: 'w1', state: 'pending', attempts: 0, answer: null, summary: null, suggestions: [], question: null, choices: [], leeches: ['recognition'] } },
+    })
+
+    expect(await screen.findByText('Leech')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask Claude to improve' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+    expect(screen.getByText('Leech')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ask Claude to improve' }))
+
+    expect(await screen.findByText('Asked Claude')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask Claude to improve' })).not.toBeInTheDocument()
+    expect(sent.find((s) => s.method === 'POST')).toEqual({
+      method: 'POST',
+      path: '/api/japanese/word-requests',
+      body: { kind: 'improve', wordId: 'w1', leech: 'recognition' },
+    })
+    // Grading still works.
+    expect(screen.getByRole('button', { name: 'Good, 10m' })).toBeEnabled()
+  })
+
+  it('says Claude was asked when a Word Request is open for it', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: 'r9' } })),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    expect(screen.getByText('Asked Claude')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask Claude to improve' })).not.toBeInTheDocument()
+  })
+
+  it('has no badge on a Card that is not one', async () => {
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, leech: null })),
+    })
+
+    await screen.findByRole('button', { name: 'Show answer' })
+    expect(screen.queryByText('Leech')).not.toBeInTheDocument()
+  })
+
+  it('says when Claude could not be asked, and asks again', async () => {
+    const user = userEvent.setup()
+    let fails = true
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...leech, leech: { wordRequest: null } })),
+      'POST /api/japanese/word-requests': () =>
+        fails
+          ? { status: 500 }
+          : { status: 201, body: { id: 'r9', text: '一層', kind: 'improve', group: null, wordId: 'w1', state: 'pending', attempts: 0, answer: null, summary: null, suggestions: [], question: null, choices: [], leeches: ['recognition'] } },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    await user.click(screen.getByRole('button', { name: 'Ask Claude to improve' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't ask Claude.")
+
+    fails = false
+    await user.click(screen.getByRole('button', { name: 'Ask Claude to improve' }))
+    expect(await screen.findByText('Asked Claude')).toBeInTheDocument()
   })
 })
