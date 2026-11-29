@@ -3,12 +3,12 @@ import { useApi } from '../../core/services'
 import { LoadProblem } from '../../core/shell/LoadProblem'
 import { CardHeader, CardLink, cardClasses } from '../../core/ui/HomeCard'
 import { PlaneIcon } from './icon'
-import { partyName, yen, type TravelCard } from './travel'
+import { partyName, tripTotalPrice, yen, type TravelCard } from './travel'
 
 const trendNames = { down: 'Down since last week', flat: 'Flat since last week', up: 'Up since last week' }
 
-// Travel's Home Cards: one per Watching Trip, with the cheaper Party's best Fare per person now and
-// its trend since last week, each opening the Trip's page. With no Trip watched, one card opens the
+// Travel's Home Cards: one per Watching Trip, with the cheaper Party's best Fare per person now, its
+// trend since last week and, for a Trip with Stays, its best Trip Total, each opening the Trip's page. With no Trip watched, one card opens the
 // Travel screen.
 export function TravelCards() {
   const api = useApi()
@@ -61,6 +61,7 @@ function TripCard({ card }: { card: TravelCard }) {
               <span className="text-[15px] text-sub">{partyName(card.party)}, per person</span>
             </span>
             {card.trend && <span className={`block text-[15px] ${card.trend === 'down' ? 'text-accent' : 'text-sub'}`}>{trendNames[card.trend]}</span>}
+            {card.bestTripTotal && <span className="block text-[15px] text-sub tabular-nums">With a stay {tripTotalPrice(card.bestTripTotal)}</span>}
           </>
         ) : (
           <span className="mt-1 block text-[15px] text-sub">No fares yet</span>

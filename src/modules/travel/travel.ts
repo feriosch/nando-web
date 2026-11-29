@@ -30,6 +30,51 @@ export type Fare = {
   leaveNeeded: { days: number; withRemoteDays: number } | null
 }
 
+// The bar a Trip's Stays must meet (ADR 0016): Nando enforces the numbers and free cancellation; the
+// rest is the Owner's words.
+export type StayStandard = {
+  minStars: number
+  minScore: number
+  minReviews: number
+  freeCancellation: boolean
+  areas: string
+  propertyTypes: string
+  mustHaves: string[]
+  niceToHaves: string[]
+}
+
+// One place to stay for a Fare's dates, in one room type and rate, for one room for its Party.
+// Prices are JPY for the whole stay; estimatedTotal adds the taxes and resort fee its source leaves out.
+export type Stay = {
+  id: string
+  fareId: string
+  source: string
+  propertyName: string
+  area: string
+  stars: number
+  score: number
+  reviews: number
+  roomType: string
+  breakfastIncluded: boolean
+  freeCancellationUntil: string | null
+  extras: string[]
+  checkIn: string
+  checkOut: string
+  nights: number
+  sourceTotal: number
+  sourceIncludes: 'yes' | 'no' | 'unclear'
+  estimatedTotal: number
+  estimated: boolean
+  bookingUrl: string
+  tripTotal: number
+}
+
+// A Fare and a Stay for its dates, and what they cost together for the Party.
+export type TripTotal = { total: number; fare: Fare; stay: Stay }
+
+// A top Fare on a Trip's page, with its best Stays: null for a Trip without Stays.
+export type TopFare = Fare & { stays: Stay[] | null }
+
 export type TripStatus = 'watching' | 'booked' | 'dropped'
 
 // A Party's line in GET /api/travel/trips.
@@ -40,6 +85,7 @@ export type PartySummary = {
   sinceLastWeek: number | null
   targetFare: number | null
   verdictLevel: string | null
+  bestTripTotal?: TripTotal | null
 }
 
 // A Trip in GET /api/travel/trips.
@@ -61,6 +107,8 @@ export type Trip = {
   nights: { min: number; max: number }
   windows: { from: string; to: string; note: string }[]
   status: TripStatus
+  stays?: boolean
+  stayStandard?: StayStandard
 }
 
 // A Price Verdict, the part the app shows.
@@ -71,8 +119,8 @@ export type PartyPage = {
   key: PartyKey
   adults: number
   history: { day: string; perPerson: number }[]
-  byWeek: { week: string; fare: Fare }[]
-  top: Fare[]
+  byWeek: { week: string; fare: Fare; tripTotal?: TripTotal | null }[]
+  top: TopFare[]
   bestSingleTicket: Fare | null
   verdicts: PriceVerdict[]
   targetFare: number | null
@@ -87,6 +135,7 @@ export type TravelCard = {
   party: PartyKey | null
   perPerson: number | null
   trend: 'down' | 'flat' | 'up' | null
+  bestTripTotal?: TripTotal | null
 }
 
 // Travel's settings, from GET /api/travel/settings: the part the Settings Section shows.
@@ -152,11 +201,61 @@ export function carriers(fare: Fare): string {
   return [...new Set([...fare.outbound.flights, ...fare.inbound.flights].map((f) => f.carrier))].join(', ')
 }
 
+// How many adults a Fare was priced for (Nando rounds perPerson from total).
+export function fareAdults(fare: Pick<Fare, 'total' | 'perPerson'>): number {
+  return Math.round(fare.total / fare.perPerson)
+}
+
+// A price in yen marked "≈" when part of it is an estimate, such as "≈¥480,461".
+export function estimate(amount: number, estimated: boolean): string {
+  return `${estimated ? '≈' : ''}${yen(amount)}`
+}
+
+// A Trip Total for the Owner to read, such as "≈¥480,461 for 2" or "¥250,000".
+export function tripTotalPrice({ total, fare, stay }: TripTotal): string {
+  const adults = fareAdults(fare)
+  return `${estimate(total, stay.estimated)}${adults > 1 ? ` for ${adults}` : ''}`
+}
+
+// Stars, such as "4★" or "4.5★".
+export function starsLine(stars: number): string {
+  return `${stars}★`
+}
+
+// A Stay's property, such as "4★ · 8.5 (2,400 reviews)", leaving out stars it has none of and the
+// score without reviews: "No reviews".
+export function propertyLine({ stars, score, reviews }: Pick<Stay, 'stars' | 'score' | 'reviews'>): string {
+  const rated = reviews > 0 ? `${score} (${reviews.toLocaleString('en-US')} review${reviews === 1 ? '' : 's'})` : 'No reviews'
+  return stars > 0 ? `${starsLine(stars)} · ${rated}` : rated
+}
+
+// A Stay's price for the stay, such as "Stay ≈¥260,000 (¥200,000 listed, before taxes)", "Stay
+// ¥200,000 (listed, before taxes)" when nothing was added to a source's price without its taxes, or
+// "Stay ¥300,000" when its source's price is all of it.
+export function stayPrice(stay: Pick<Stay, 'estimated' | 'estimatedTotal' | 'sourceTotal' | 'sourceIncludes'>): string {
+  const total = `Stay ${estimate(stay.estimatedTotal, stay.estimated)}`
+  const listed = { yes: 'listed', no: 'listed, before taxes', unclear: 'listed, taxes unclear' }[stay.sourceIncludes]
+  if (!stay.estimated) return stay.sourceIncludes === 'yes' ? total : `${total} (${listed})`
+  return `${total} (${yen(stay.sourceTotal)} ${listed})`
+}
+
+// What a Stay Standard asks, such as "4★ or more, score 8.2+ from 1,000 reviews, free cancellation ·
+// A pool", the Owner's must-haves in their words after the numbers, or "" when it asks nothing.
+export function stayStandardLine(standard: StayStandard): string {
+  const parts: string[] = []
+  if (standard.minStars > 0) parts.push(`${starsLine(standard.minStars)} or more`)
+  const reviews = standard.minReviews.toLocaleString('en-US')
+  if (standard.minScore > 0) parts.push(`score ${standard.minScore}+${standard.minReviews > 0 ? ` from ${reviews} reviews` : ''}`)
+  else if (standard.minReviews > 0) parts.push(`${reviews}+ reviews`)
+  if (standard.freeCancellation) parts.push('free cancellation')
+  return [parts.join(', '), ...standard.mustHaves].filter(Boolean).join(' · ')
+}
+
 // A Fare's price for the Owner to read: "¥112,000", or "¥110,231 each, ¥220,461 for 2". The adults
 // are the Fare's own, as it was priced (Nando rounds perPerson from total), not the Party's now,
 // which may have changed since.
 export function farePrice(fare: Pick<Fare, 'total' | 'perPerson'>): string {
-  const adults = Math.round(fare.total / fare.perPerson)
+  const adults = fareAdults(fare)
   return adults > 1 ? `${yen(fare.perPerson)} each, ${yen(fare.total)} for ${adults}` : yen(fare.total)
 }
 
