@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../core/api/client'
-import { useLoadedSinceMount } from '../../core/api/loaded'
+import { useLoadedSinceOnView } from '../../core/api/loaded'
 import { useApi } from '../../core/services'
 import { reminderTimeOptions } from '../../core/settings/settings'
 import { LoadProblem } from '../../core/shell/LoadProblem'
@@ -19,13 +19,13 @@ import type { CareerSettings, GmailCareerSync } from './career'
 export function CareerSettingsSection() {
   const api = useApi()
   const settings = useQuery({ queryKey: ['career', 'settings'], queryFn: () => api.get<CareerSettings>('/api/career/settings') })
-  // The form waits for settings loaded since the section opened, so it starts from what the server
+  // The form waits for settings loaded since the section came on view, so it starts from what the server
   // has, not a cached copy.
-  const loaded = useLoadedSinceMount(settings)
+  const { loaded, visit } = useLoadedSinceOnView(settings)
   return (
     <>
       {settings.isError && <LoadProblem message="Couldn't load the Career settings." retry={() => settings.refetch()} />}
-      {loaded && settings.data?.gmailCareerSync && <GmailCareerSyncForm sync={settings.data.gmailCareerSync} />}
+      {loaded && settings.data?.gmailCareerSync && <GmailCareerSyncForm key={visit} sync={settings.data.gmailCareerSync} />}
     </>
   )
 }

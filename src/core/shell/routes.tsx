@@ -6,6 +6,7 @@ import { SignIn } from '../identity/SignIn'
 import type { Registry } from '../module'
 import { Home } from './Home'
 import { Layout, SignedOut } from './Layout'
+import { MainTabs } from './MainTabs'
 import { Modules } from './Modules'
 import { Settings, type TintedSettingsSection } from './Settings'
 import { coreTheme } from './theme'
@@ -32,9 +33,20 @@ export function createRoutes(registry: Registry): RouteObject[] {
       path: '/',
       element: <Layout modules={registry.modules} />,
       children: [
-        { index: true, element: <Home cards={homeCards} /> },
-        { path: 'settings', element: <Settings sections={settingsSections} /> },
-        { path: 'modules', element: <Modules modules={registry.modules} /> },
+        // The Main Tab Screens, all three drawn in one strip whichever of them is open (ADR 0019).
+        {
+          element: (
+            <MainTabs
+              screens={[
+                <Home key="home" cards={homeCards} />,
+                <Modules key="modules" modules={registry.modules} />,
+                <Settings key="settings" sections={settingsSections} />,
+              ]}
+            />
+          ),
+          // The strip draws them, whichever is open.
+          children: [{ index: true, element: null }, { path: 'modules', element: null }, { path: 'settings', element: null }],
+        },
         ...registry.modules.map((module) => ({ path: module.path, children: module.routes })),
       ],
     },

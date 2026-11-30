@@ -10,8 +10,9 @@ Nando looks like an iPhone app: large titles, grouped inset lists, a bottom tab 
 ## Building a screen
 
 1. **Theme.** The screen sits in its theme already: the shell puts Core's screens in `theme-paper` and a Module's screens, its tile on the Modules screen, the tab bar over its screens and its Home Cards in that Module's `theme`. Colour everything with the token utilities below and nothing else.
-2. **Compose** from the building blocks. A screen is a `ScreenHeader`, then `SectionHeader` + `GroupedList` pairs, then actions as `Button`s; choices in a sheet are a `Sheet`. Reach for an ad-hoc style only for what the blocks don't cover, and when two screens need the same thing, make it a block in `src/core/ui/`.
-3. **Check** every screen you touched with the `pr-media` skill at 402×874 (iPhone 17), in light **and** dark: for dark, start the shot with `await page.emulateMedia({ colorScheme: 'dark' })`. Done when every changed screen, in every state, has a light and a dark shot that you have opened and that reads well: text legible on its background, nothing under the tab bar or the status bar.
+2. **Nothing scrolls sideways on a Main Tab Screen** (Home, Modules, Settings), not even a Home Card's carousel: a sideways swipe there moves between them (ADR 0019). Put a carousel on its Module's screen. Whether a Module's screens may scroll sideways isn't decided.
+3. **Compose** from the building blocks. A screen is a `ScreenHeader`, then `SectionHeader` + `GroupedList` pairs, then actions as `Button`s; choices in a sheet are a `Sheet`. Reach for an ad-hoc style only for what the blocks don't cover, and when two screens need the same thing, make it a block in `src/core/ui/`.
+4. **Check** every screen you touched with the `pr-media` skill at 402×874 (iPhone 17), in light **and** dark: for dark, start the shot with `await page.emulateMedia({ colorScheme: 'dark' })`. Done when every changed screen, in every state, has a light and a dark shot that you have opened and that reads well: text legible on its background, nothing under the tab bar or the status bar.
 
 ## Themes and tokens
 
@@ -49,7 +50,7 @@ All in `src/core/ui/`:
 
 - `ScreenHeader`: 44px top bar (`back` link or a `leading` text button on the left, `actions` text buttons on the right), 34px bold display-font title, optional `overline` over it (a Word's reading) and `subtitle` under it. `HeaderLink` is a top-bar text button that opens another screen. Build `back` with `useBackLink({ to, label })` (`cameFrom.ts`) from the screen's usual back link: opened from anywhere else, it goes back there, named by that screen's title, so never list origins by hand.
 - `SectionHeader`: 13px uppercase in `sub`; an `h2`. `tone="accent"` and an `icon` for a Module's Settings Section; `as="h3"` for a group within a Settings Section (such as Japanese's Review), right under the section's header.
-- `GroupedList` + `ListRow`: surface, 14px corners, 0.5px separators, rows at least 52px, optional `footer`. The 16px side margins are the screen's own padding (the shell's `<main>`). Inside a `Sheet`, which is on the surface itself, its rows are on `bg`.
+- `GroupedList` + `ListRow`: surface, 14px corners, 0.5px separators, rows at least 52px, optional `footer`. The 16px side margins are the screen's own padding (the shell's `<main>`, or each Main Tab Screen's in the strip). Inside a `Sheet`, which is on the surface itself, its rows are on `bg`.
 - `FieldRow` (`FieldRow.tsx`): a text field as a `ListRow`, its label on the left and the field right-aligned, filling the rest. A form's fields are a `GroupedList` of these; `lang="ja"` on one that takes Japanese.
 - `CardHeader`, `CardLink` and `cardClasses` (`HomeCard.tsx`): a Home Card's frame (22px corners, dimmed while pressed; add the card's own colours), its header row (icon, title as an `h2`, chevron) in `sub`, and the link stretched over the whole card. Whatever else in the card must stay tappable sits above the link with `relative z-10`.
 - `Notice` and `EmptyNote` (`Notice.tsx`): a note about the whole screen in a box on `fill` (`role="alert"` for a problem), and the line in `sub` that stands in for an empty list or something that isn't there.
@@ -72,6 +73,7 @@ Interactive parts are React Aria Components (`Modal`/`Dialog`, `Switch`, `Number
 ## Motion
 
 - Screen changes are View Transitions with a short slide: put `viewTransition` on every `Link` that changes screens (the tab bar, `ScreenHeader`'s back link and the Modules screen's tiles already do). Where the API is missing, the change is instant.
+- The Main Tab Screens (Home, Modules, Settings) are one strip the Owner swipes across (ADR 0019, `src/core/shell/MainTabs.tsx`): a CSS scroll-snap strip that Safari moves under the finger, each screen scrolling on its own. When a swipe settles, the address is replaced; the tab bar's highlight follows past halfway. A tab tap between them scrolls the strip instead of a View Transition, and a tap on the current tab scrolls its screen to the top. The two screens off view are drawn but `inert`; a form there that sends everything back waits for a load since its screen came on view (`useLoadedSinceOnView`).
 - Sheets slide up and switches slide; keep any new motion under 300ms.
 - Everything is off under `prefers-reduced-motion`: `src/index.css` zeroes animations and transitions, so new motion needs nothing extra as long as it is CSS.
 

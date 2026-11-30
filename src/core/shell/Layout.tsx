@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { syncThemeColor } from '../appearance/appearance'
 import type { Module } from '../module'
 import { useApi } from '../services'
 import { JourneyContext, useRecordJourney } from '../ui/cameFrom'
+import { StripContext } from './mainTabs'
 import { TabBar } from './TabBar'
 import { coreTheme, themeAt } from './theme'
 
@@ -13,6 +14,19 @@ export function Layout({ modules }: { modules: Module[] }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const journey = useRecordJourney()
+  const [nearest, setNearest] = useState<number | null>(null)
+  const toTop = useRef<(() => void) | null>(null)
+  const strip = useMemo(
+    () => ({
+      nearest,
+      setNearest,
+      onTop: (scroll: (() => void) | null) => {
+        toTop.current = scroll
+      },
+      scrollToTop: () => toTop.current?.(),
+    }),
+    [nearest],
+  )
 
   // Any 401 from the API means the Session is gone: back to sign-in.
   useEffect(() => api.onUnauthorized(() => navigate('/sign-in', { replace: true })), [api, navigate])
@@ -20,12 +34,14 @@ export function Layout({ modules }: { modules: Module[] }) {
   return (
     // Room at the bottom for the tab bar, which sits over the end of the screen.
     <ScreenFrame theme={themeAt(pathname, modules)} bottom="pb-[calc(76px+env(safe-area-inset-bottom))]">
-      <main>
-        <JourneyContext.Provider value={journey}>
-          <Outlet />
-        </JourneyContext.Provider>
-      </main>
-      <TabBar modules={modules} />
+      <StripContext value={strip}>
+        <main>
+          <JourneyContext.Provider value={journey}>
+            <Outlet />
+          </JourneyContext.Provider>
+        </main>
+        <TabBar modules={modules} />
+      </StripContext>
       {/* As on an iPhone: a screen opens at its top, and going back returns to where it was. */}
       <ScrollRestoration />
     </ScreenFrame>

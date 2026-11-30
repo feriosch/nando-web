@@ -1,11 +1,13 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, Link, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '../api/client'
 import type { Passkeys } from '../identity/passkeys'
 import type { Module, Registry } from '../module'
 import { fakeApi, renderApp, withProviders } from '../../test/app'
+import { useBackLink } from '../ui/cameFrom'
+import { ScreenHeader } from '../ui/ScreenHeader'
 import { appVersionLabel } from '../version'
 import { createRoutes } from './routes'
 
@@ -62,6 +64,27 @@ function withModules(...names: string[]): Registry {
   return { core: { homeCards: [], settingsSections: [] }, modules: names.map(module) }
 }
 
+// The Main Tab Screens' strip once all three are drawn, as wide as the iPhone 17's screen: jsdom lays
+// nothing out.
+async function drawnStrip() {
+  await screen.findByRole('heading', { level: 1, name: 'Settings', hidden: true })
+  const strip = screen.getByRole('main').firstElementChild as HTMLElement
+  Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 402 })
+  return strip
+}
+
+// The Owner swipes the Main Tab Screens' strip until it settles on screen `index`: jsdom lays nothing
+// out, so the strip gets the iPhone's width, its scroll position is set, and it reports the scroll and
+// its end as Safari does.
+async function swipeTo(index: number) {
+  const strip = await drawnStrip()
+  act(() => {
+    strip.scrollLeft = index * 402
+    strip.dispatchEvent(new Event('scroll'))
+    strip.dispatchEvent(new Event('scrollend'))
+  })
+}
+
 function tabNames() {
   return within(screen.getByRole('navigation', { name: 'Tabs' }))
     .getAllByRole('link')
@@ -116,6 +139,128 @@ describe('Core shell', () => {
 
     // versionLabel itself, with and without a build number, is covered in version.test.ts.
     expect(within(screen.getByRole('main')).getByText(appVersionLabel)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/', 'Home'],
+    ['/modules', 'Modules'],
+    ['/settings', 'Settings'],
+  ])('draws the three Main Tab Screens side by side on %s, only %s reachable', async (path, onView) => {
+    renderShell(registry, path)
+
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual([onView])
+    // The other two are drawn right after, out of reach until a swipe settles on one.
+    for (const title of ['Home', 'Modules', 'Settings']) {
+      const heading = await screen.findByRole('heading', { level: 1, name: title, hidden: true })
+      if (title === onView) expect(heading.closest('[inert]')).toBeNull()
+      else expect(heading.closest('[inert]')).not.toBeNull()
+    }
+  })
+
+  it('names the back link of a screen opened from a Main Tab Screen after that screen', async () => {
+    const user = userEvent.setup()
+    // A Habits screen whose usual back link is Habits, opened from a Home Card instead.
+    function Streak() {
+      return <ScreenHeader back={useBackLink({ to: '/habits', label: 'Habits' })} title="Streak" />
+    }
+    renderShell({
+      core: { homeCards: [{ id: 'streak', Component: () => <Link to="/habits/streaks/7">Reading streak</Link> }], settingsSections: [] },
+      modules: [{ ...module('Habits'), routes: [{ path: 'streaks/:id', element: <Streak /> }] }],
+    })
+    // All three Main Tab Screens drawn.
+    await screen.findByRole('heading', { level: 1, name: 'Settings', hidden: true })
+
+    await user.click(screen.getByRole('link', { name: 'Reading streak' }))
+
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
+  })
+
+  it('replaces the address with the Main Tab Screen a swipe settles on', async () => {
+    const router = renderShell(registry, '/')
+
+    await swipeTo(1)
+
+    expect(router.state.location.pathname).toBe('/modules')
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Modules'])
+    const tabs = screen.getByRole('navigation', { name: 'Tabs' })
+    expect(within(tabs).getByRole('link', { name: 'Modules' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('waits for the strip to rest on a screen before replacing the address', async () => {
+    const router = renderShell(registry, '/')
+    const strip = await drawnStrip()
+
+    // The strip stopped between Home and Modules, the Owner's finger still on it.
+    act(() => {
+      strip.scrollLeft = 0.6 * 402
+      strip.dispatchEvent(new Event('scrollend'))
+    })
+
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('keeps the Module screen the Modules tab returns to when a swipe crosses the Modules screen', async () => {
+    const user = userEvent.setup()
+    const router = renderShell(withModules('Calories'), '/calories')
+    const tabs = screen.getByRole('navigation', { name: 'Tabs' })
+    await user.click(within(tabs).getByRole('link', { name: 'Home' }))
+
+    // On to Settings, which lands on the Modules screen on the way.
+    await swipeTo(1)
+    await swipeTo(2)
+    expect(router.state.location.pathname).toBe('/settings')
+
+    await user.click(within(tabs).getByRole('link', { name: 'Modules' }))
+    expect(router.state.location.pathname).toBe('/calories')
+  })
+
+  it("moves the tab bar's highlight to the next tab once a swipe is past halfway", async () => {
+    const router = renderShell(registry, '/')
+    const strip = await drawnStrip()
+    const tabs = screen.getByRole('navigation', { name: 'Tabs' })
+    const scrollTo = (left: number) =>
+      act(() => {
+        strip.scrollLeft = left
+        strip.dispatchEvent(new Event('scroll'))
+      })
+
+    scrollTo(0.4 * 402)
+    expect(within(tabs).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+
+    scrollTo(0.6 * 402)
+    expect(within(tabs).getByRole('link', { name: 'Modules' })).toHaveAttribute('aria-current', 'page')
+    expect(within(tabs).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    // Still mid-swipe: the address waits for it to settle.
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('scrolls the strip to the Main Tab Screen whose tab is tapped', async () => {
+    const user = userEvent.setup()
+    const router = renderShell(registry, '/')
+    const strip = await drawnStrip()
+    const tabs = screen.getByRole('navigation', { name: 'Tabs' })
+
+    await user.click(within(tabs).getByRole('link', { name: 'Settings' }))
+
+    expect(strip.scrollLeft).toBe(2 * 402)
+    expect(router.state.location.pathname).toBe('/settings')
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Settings'])
+    expect(within(tabs).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('scrolls the Main Tab Screen on view to its top when its own tab is tapped', async () => {
+    const user = userEvent.setup()
+    const router = renderShell(registry, '/settings')
+    await drawnStrip()
+    const settings = screen.getByRole('heading', { level: 1, name: 'Settings' }).closest('main > div > div') as HTMLElement
+    settings.scrollTop = 500
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Settings' }))
+
+    expect(settings.scrollTop).toBe(0)
+    expect(router.state.location.pathname).toBe('/settings')
+    expect(router.state.historyAction).toBe('POP')
   })
 
   it('has a tab bar with Home, Modules and Settings, whatever the number of Modules', () => {

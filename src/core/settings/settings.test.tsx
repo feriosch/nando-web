@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, renderApp } from '../../test/app'
@@ -180,6 +180,54 @@ describe('Core Settings Section', () => {
     expect(sent.filter((request) => request.method === 'PUT')).toEqual([
       { method: 'PUT', path: '/api/settings', body: { ...defaults, heightCm: 180 } },
     ])
+  })
+
+  it('fills the form from the saved settings when Settings comes on view, not from when it was drawn beside Home', async () => {
+    const user = userEvent.setup()
+    let settings = { ...defaults, heightCm: 170 }
+    const { api, sent } = fakeApi({
+      'GET /api/settings': () => ({ status: 200, body: settings }),
+      'PUT /api/settings': { status: 204 },
+    })
+    const router = await openHomeFirst(api)
+    // Settings drawn beside Home, its settings loaded there.
+    await screen.findByRole('heading', { level: 1, name: 'Settings', hidden: true })
+    await waitFor(() => expect(sent.filter((request) => request.method === 'GET' && request.path === '/api/settings').length).toBeGreaterThan(0))
+
+    // Changed from another device in the meantime.
+    settings = { ...settings, heightCm: 180 }
+    await router.navigate('/settings')
+
+    const section = await coreSection()
+    expect(await within(section).findByLabelText('Height (cm)')).toHaveValue('180')
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument()
+    expect(sent.filter((request) => request.method === 'PUT')).toEqual([
+      { method: 'PUT', path: '/api/settings', body: { ...defaults, heightCm: 180 } },
+    ])
+  })
+
+  it("shows the form once a retry loads the settings, when they couldn't be loaded as Settings came on view", async () => {
+    const user = userEvent.setup()
+    let fails = false
+    const { api, sent } = fakeApi({
+      'GET /api/settings': () => (fails ? { status: 500 } : { status: 200, body: { ...defaults, heightCm: 175 } }),
+    })
+    const router = await openHomeFirst(api)
+    await screen.findByRole('heading', { level: 1, name: 'Settings', hidden: true })
+    await waitFor(() => expect(sent.filter((request) => request.path === '/api/settings').length).toBeGreaterThan(0))
+
+    fails = true
+    await router.navigate('/settings')
+    const section = await coreSection()
+    expect(await within(section).findByRole('alert')).toHaveTextContent("Couldn't load the settings.")
+    expect(within(section).queryByLabelText('Height (cm)')).not.toBeInTheDocument()
+
+    fails = false
+    await user.click(within(section).getByRole('button', { name: 'Try again' }))
+
+    expect(await within(section).findByLabelText('Height (cm)')).toHaveValue('175')
   })
 
   it("says when it couldn't load the settings, and loads them again when asked", async () => {

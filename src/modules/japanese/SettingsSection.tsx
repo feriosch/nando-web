@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { ApiError } from '../../core/api/client'
-import { useLoadedSinceMount } from '../../core/api/loaded'
+import { useLoadedSinceOnView } from '../../core/api/loaded'
 import { useApi } from '../../core/services'
 import { LoadProblem } from '../../core/shell/LoadProblem'
 import { Button } from '../../core/ui/Button'
@@ -19,8 +19,8 @@ export function JapaneseSettingsSection() {
 function ReviewSettingsGroup() {
   const api = useApi()
   const settings = useQuery({ queryKey: reviewSettingsKey, queryFn: () => api.get<ReviewSettings>('/api/japanese/settings') })
-  // The form sends all of the settings back, so it starts from ones loaded since the section opened.
-  const loaded = useLoadedSinceMount(settings)
+  // The form sends all of the settings back, so it starts from ones loaded since the section came on view.
+  const { loaded, visit } = useLoadedSinceOnView(settings)
   const headingId = useId()
   return (
     <>
@@ -29,7 +29,7 @@ function ReviewSettingsGroup() {
       </SectionHeader>
       {settings.isError && <LoadProblem message="Couldn't load the review settings." retry={() => void settings.refetch()} />}
       {/* The form is the group's one landmark, named by its heading. */}
-      {loaded && settings.data && <ReviewSettingsForm saved={settings.data} labelledBy={headingId} />}
+      {loaded && settings.data && <ReviewSettingsForm key={visit} saved={settings.data} labelledBy={headingId} />}
     </>
   )
 }

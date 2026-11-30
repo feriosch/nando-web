@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState, type RefObject } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
+import { OnViewContext } from './onView'
 
 // The screen an opened screen was opened from: its path and query, and its history entry.
 type Origin = { at: string; key: string }
@@ -41,12 +42,14 @@ export function useRecordJourney(): Journey {
 }
 
 // Records the title of the screen on view, as its header `title` shows it: its text, and the
-// language of the element holding it, if any. A screen whose title is still loading records none.
+// language of the element holding it, if any. A screen whose title is still loading records none,
+// and neither do the Main Tab Screens drawn beside the one on view.
 export function useRecordTitle(title: RefObject<HTMLElement | null>) {
   const journey = useContext(JourneyContext)
+  const onView = useContext(OnViewContext)
   const { key } = useLocation()
   useLayoutEffect(() => {
-    if (!journey) return
+    if (!journey || !onView) return
     const text = title.current?.textContent?.trim()
     if (!text) {
       journey.titles.delete(key)
