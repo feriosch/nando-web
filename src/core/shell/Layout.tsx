@@ -16,6 +16,7 @@ export function Layout({ modules }: { modules: Module[] }) {
   const journey = useRecordJourney()
   const [nearest, setNearest] = useState<number | null>(null)
   const toTop = useRef<(() => void) | null>(null)
+  const [places] = useState(() => new Map<string, number[]>())
   const strip = useMemo(
     () => ({
       nearest,
@@ -24,8 +25,9 @@ export function Layout({ modules }: { modules: Module[] }) {
         toTop.current = scroll
       },
       scrollToTop: () => toTop.current?.(),
+      places,
     }),
-    [nearest],
+    [nearest, places],
   )
 
   // Any 401 from the API means the Session is gone: back to sign-in.

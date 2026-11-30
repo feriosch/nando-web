@@ -173,7 +173,7 @@ describe('Core Settings Section', () => {
     await router.navigate('/settings')
 
     const section = await coreSection()
-    expect(await within(section).findByLabelText('Height (cm)')).toHaveValue('180')
+    expect(await within(section).findByRole('textbox', { name: /Height/ })).toHaveValue('180')
     await user.click(within(section).getByRole('button', { name: 'Save' }))
 
     expect(await within(section).findByText('Saved.')).toBeInTheDocument()
@@ -199,7 +199,8 @@ describe('Core Settings Section', () => {
     await router.navigate('/settings')
 
     const section = await coreSection()
-    expect(await within(section).findByLabelText('Height (cm)')).toHaveValue('180')
+    // Usable once loaded again; until then it's locked, out of reach.
+    expect(await within(section).findByRole('textbox', { name: /Height/ })).toHaveValue('180')
     await user.click(within(section).getByRole('button', { name: 'Save' }))
 
     expect(await within(section).findByText('Saved.')).toBeInTheDocument()
@@ -222,12 +223,12 @@ describe('Core Settings Section', () => {
     await router.navigate('/settings')
     const section = await coreSection()
     expect(await within(section).findByRole('alert')).toHaveTextContent("Couldn't load the settings.")
-    expect(within(section).queryByLabelText('Height (cm)')).not.toBeInTheDocument()
+    expect(within(section).queryByRole('textbox', { name: /Height/ })).not.toBeInTheDocument()
 
     fails = false
     await user.click(within(section).getByRole('button', { name: 'Try again' }))
 
-    expect(await within(section).findByLabelText('Height (cm)')).toHaveValue('175')
+    expect(await within(section).findByRole('textbox', { name: /Height/ })).toHaveValue('175')
   })
 
   it("says when it couldn't load the settings, and loads them again when asked", async () => {
