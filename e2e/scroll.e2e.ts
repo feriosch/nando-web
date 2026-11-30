@@ -126,10 +126,15 @@ test('opens a tab at its top', async ({ page }) => {
   // The Day seen once, so it's cached and drawn at full height straight away; and it's the last Module
   // screen open, where the Modules tab returns.
   await page.goto('/calories')
-  await expect(page.getByText('Onigiri 16')).toBeAttached()
+  // Today, the last of the Day view's Days, which scroll on their own (ADR 0020).
+  const today = page.getByRole('group', { name: 'Days' }).locator('xpath=div[8]')
+  await expect(today.getByText('Onigiri 16')).toBeAttached()
   const tabs = page.getByRole('navigation', { name: 'Tabs' })
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  expect(await scrollY(page)).toBeGreaterThan(300)
+  const todayScrolled = await today.evaluate((day) => {
+    day.scrollTo(0, day.scrollHeight)
+    return day.scrollTop
+  })
+  expect(todayScrolled).toBeGreaterThan(300)
 
   await tabs.getByRole('link', { name: 'Settings' }).click()
   const settings = page.getByRole('heading', { level: 1, name: 'Settings' })
@@ -144,7 +149,7 @@ test('opens a tab at its top', async ({ page }) => {
 
   await tabs.getByRole('link', { name: 'Modules' }).click()
 
-  await expect(page.getByText('Onigiri 16')).toBeAttached()
+  await expect(today.getByText('Onigiri 16')).toBeAttached()
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeInViewport()
-  expect(await scrollY(page)).toBe(0)
+  expect(await today.evaluate((day) => day.scrollTop)).toBe(0)
 })
