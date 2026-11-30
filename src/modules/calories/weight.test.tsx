@@ -48,6 +48,23 @@ describe('Weight Home Card', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Weigh-ins' })).toBeInTheDocument()
   })
 
+  it('goes back from Weigh-ins to Home, named after it, when opened from Home', async () => {
+    const user = userEvent.setup()
+    const { router } = renderCalories('/', {
+      'GET /api/calories/weight-card': { status: 200, body: { latest: { week: '2026-10-19', kg: 72.4 }, bmi: 23.6, change: -0.4 } },
+      'GET /api/calories/weigh-ins': { status: 200, body: [{ week: '2026-10-19', kg: 72.4 }] },
+    })
+    const card = await weightCard()
+    await within(card).findByText('72.4 kg')
+    await user.click(within(card).getByRole('link', { name: 'Weigh-ins' }))
+    await screen.findByRole('heading', { level: 1, name: 'Weigh-ins' })
+
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Home' }))
+
+    expect(router.state.location.pathname).toBe('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
+  })
+
   it('names the year of a latest Weigh-in from an earlier year in the Owner Time Zone', async () => {
     renderCalories('/', {
       'GET /api/calories/weight-card': { status: 200, body: { latest: { week: '2025-12-29', kg: 74.0 }, bmi: 24.2, change: null } },

@@ -4,6 +4,7 @@ import { syncThemeColor } from '../appearance/appearance'
 import type { Module } from '../module'
 import { useApi } from '../services'
 import { JourneyContext, useRecordJourney } from '../ui/cameFrom'
+import { PlacesContext } from '../ui/places'
 import { StripContext } from './mainTabs'
 import { TabBar } from './TabBar'
 import { coreTheme, themeAt } from './theme'
@@ -25,9 +26,8 @@ export function Layout({ modules }: { modules: Module[] }) {
         toTop.current = scroll
       },
       scrollToTop: () => toTop.current?.(),
-      places,
     }),
-    [nearest, places],
+    [nearest],
   )
 
   // Any 401 from the API means the Session is gone: back to sign-in.
@@ -37,12 +37,14 @@ export function Layout({ modules }: { modules: Module[] }) {
     // Room at the bottom for the tab bar, which sits over the end of the screen.
     <ScreenFrame theme={themeAt(pathname, modules)} bottom="pb-[calc(76px+env(safe-area-inset-bottom))]">
       <StripContext value={strip}>
-        <main>
-          <JourneyContext.Provider value={journey}>
-            <Outlet />
-          </JourneyContext.Provider>
-        </main>
-        <TabBar modules={modules} />
+        <PlacesContext value={places}>
+          <main>
+            <JourneyContext.Provider value={journey}>
+              <Outlet />
+            </JourneyContext.Provider>
+          </main>
+          <TabBar modules={modules} />
+        </PlacesContext>
       </StripContext>
       {/* As on an iPhone: a screen opens at its top, and going back returns to where it was. */}
       <ScrollRestoration />

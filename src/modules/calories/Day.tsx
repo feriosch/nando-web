@@ -17,7 +17,8 @@ import { rowClasses, Tile } from './rows'
 // The Day view: a Day's Entries and how it stands against its Daily Limit, and its Steps and Burned
 // Calories with what they come from. Its title and Day picker stay at the top; below them, the Days of
 // the Editable Window sit side by side in a strip the Owner swipes across, oldest on the left, each
-// scrolling on its own (ADR 0020). A Day older than that, opened from History, shows on its own.
+// scrolling on its own and keeping its place, for going back to the Day view (ADR 0020). A Day older
+// than that, opened from History, shows on its own.
 export function Day() {
   const { today, settings } = useToday()
   // Today unless the address names another Day, as the Day picker (or the history) does.
@@ -54,6 +55,8 @@ export function Day() {
           at={Math.max(at, 0)}
           onSettle={(index) => go(days[index])}
           onNearest={at >= 0 ? setNearest : undefined}
+          // Kept for these Days only: across midnight, the strip's places are a Day off.
+          keepsPlaces={at >= 0 ? days[0] : day}
           className="-mx-4 mt-2 min-h-0 flex-1"
           paneClassName="px-4 pb-[calc(76px+env(safe-area-inset-bottom))]"
         />

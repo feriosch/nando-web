@@ -6,6 +6,7 @@ import { useApi } from '../../core/services'
 import { LoadProblem } from '../../core/shell/LoadProblem'
 import { useToday } from '../../core/today'
 import { Button } from '../../core/ui/Button'
+import { useBackLink } from '../../core/ui/cameFrom'
 import { lucideProps } from '../../core/ui/icons'
 import { GroupedList, SectionHeader } from '../../core/ui/List'
 import { ScreenHeader } from '../../core/ui/ScreenHeader'
@@ -21,6 +22,7 @@ const pageDays = 30
 export function History() {
   const api = useApi()
   const { today, settings } = useToday()
+  const back = useBackLink({ to: '/calories', label: 'Today' })
   // Page n is the 30 Days ending n × 30 Days before today.
   const history = useInfiniteQuery({
     queryKey: ['calories', 'history', today],
@@ -50,7 +52,7 @@ export function History() {
 
   return (
     <>
-      <ScreenHeader title="History" back={{ to: '/calories', label: 'Today' }} />
+      <ScreenHeader title="History" back={back} />
       {(settings.isError || history.isError) && !olderFailed && problem}
       {history.data && today && (
         <>

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useApi } from '../../core/services'
 import { LoadProblem } from '../../core/shell/LoadProblem'
+import { useBackLink } from '../../core/ui/cameFrom'
 import { GroupedList, SectionHeader } from '../../core/ui/List'
 import { EmptyNote } from '../../core/ui/Notice'
 import { ScreenHeader } from '../../core/ui/ScreenHeader'
@@ -11,6 +12,7 @@ import { rowClasses, Tile } from './rows'
 // Assistant saves, changes and archives them.
 export function Meals() {
   const api = useApi()
+  const back = useBackLink({ to: '/calories', label: 'Today' })
   const meals = useQuery({ queryKey: ['calories', 'meals', 'in-use'], queryFn: () => api.get<Meal[]>('/api/calories/meals') })
   const archived = useQuery({
     queryKey: ['calories', 'meals', 'archived'],
@@ -22,7 +24,7 @@ export function Meals() {
       <ScreenHeader
         title="Meals"
         subtitle={meals.data && archived.data && countLine(meals.data.length, archived.data.length)}
-        back={{ to: '/calories', label: 'Today' }}
+        back={back}
       />
       {(meals.isError || archived.isError) && (
         <LoadProblem
