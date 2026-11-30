@@ -490,13 +490,37 @@ describe('Asking Claude to improve a Card', () => {
 
     expect(screen.getByText('Asked Claude')).toBeInTheDocument()
   })
+
+  it('keeps saying so on coming back, before the Deck loads again', async () => {
+    const user = userEvent.setup()
+    let loads = 0
+    const { router } = renderReview('/japanese/review/recognition', {
+      // Only the first load answers; coming back, the Card on screen is the one kept from before.
+      'GET /api/japanese/decks/recognition/next': () =>
+        loads++ === 0 ? ok(deck({ ...ichisou, leech: null, wordRequest: null })) : new Promise<Answer>(() => {}),
+      'GET /api/japanese/decks/production/next': ok(deck(null)),
+      'POST /api/japanese/word-requests': { status: 201, body: { ...asked, decks: ['recognition'] } },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    await user.click(screen.getByRole('button', { name: 'Ask Claude to improve' }))
+    await screen.findByText('Asked Claude')
+
+    await router.navigate('/japanese')
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Card' })).not.toBeInTheDocument())
+    await router.navigate('/japanese/review/recognition')
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    expect(screen.getByText('Asked Claude')).toBeInTheDocument()
+  })
 })
 
 describe('Flipping a Card', () => {
+  // jsdom's own, if it has one: a test stubs it.
+  const jsdomAnimate = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')
   afterEach(() => {
     vi.unstubAllGlobals()
-    // @ts-expect-error jsdom has no Web Animations; a test may have stubbed it.
-    delete Element.prototype.animate
+    if (jsdomAnimate) Object.defineProperty(Element.prototype, 'animate', jsdomAnimate)
+    else Reflect.deleteProperty(Element.prototype, 'animate')
   })
 
   // Stubs the Web Animations API: each animation finishes when the test says so.

@@ -114,7 +114,7 @@ function DeckReview({ deck }: { deck: DeckName }) {
           <section aria-label="Card">
             <Face card={card} flipped={flipped} />
           </section>
-          {flipped && <AskToImprove key={card.id} card={card} asked={Boolean(card.wordRequest)} />}
+          {flipped && <AskToImprove key={card.id} card={card} asked={Boolean(card.wordRequest ?? card.leech?.wordRequest)} />}
           {!flipped && (
             <AriaButton
               aria-label="Show answer"
@@ -177,7 +177,12 @@ function useFlip(ref: RefObject<HTMLElement | null>, shown: string, flipped: boo
   const current = useRef(shown)
   useLayoutEffect(() => {
     current.current = shown
-  })
+    // Another Card came while the front turned: it shows its own front, upright.
+    if (turn.current && turn.current.shown !== shown) {
+      turn.current.animation.cancel?.()
+      turn.current = null
+    }
+  }, [shown])
   // The front's turn holds it edge-on until the answer is on screen, which then turns in from there.
   useLayoutEffect(() => {
     if (!flipped) return
@@ -199,13 +204,8 @@ function useFlip(ref: RefObject<HTMLElement | null>, shown: string, flipped: boo
     void animation.finished
       .catch(() => {})
       .then(() => {
-        if (current.current === shown) {
-          show()
-          return
-        }
-        // Another Card came meanwhile: it shows its own front, upright.
-        animation.cancel?.()
-        if (turn.current?.animation === animation) turn.current = null
+        // Unless another Card came meanwhile, which the effect above set upright.
+        if (current.current === shown) show()
       })
   }
 }
