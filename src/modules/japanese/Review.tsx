@@ -287,8 +287,9 @@ function GradeButtons({ card, disabled, onGrade }: { card: Card; disabled: boole
       role="group"
       aria-label="Grade"
       // On the screen's own background, so the Card's text never shows through as it scrolls under;
-      // its background also fills the space down to the tab bar.
-      className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] -mx-4 mt-2 grid grid-cols-4 gap-2 bg-bg px-4 py-2 before:absolute before:inset-x-0 before:top-full before:h-[76px] before:bg-bg"
+      // its background also fills the space down to the tab bar. Above everything on the Card, which
+      // lifts Ask Claude to improve over the button that turns it.
+      className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 -mx-4 mt-2 grid grid-cols-4 gap-2 bg-bg px-4 py-2 before:absolute before:inset-x-0 before:top-full before:h-[76px] before:bg-bg"
     >
       {grades.map((g) => (
         <AriaButton
