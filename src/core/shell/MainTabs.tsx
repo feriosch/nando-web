@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OnViewContext } from '../ui/onView'
 import { mainTabIndex, mainTabPaths, StripContext, swipedState } from './mainTabs'
 
@@ -9,13 +9,67 @@ import { mainTabIndex, mainTabPaths, StripContext, swipedState } from './mainTab
 // Nando is no slower; those two are out of reach (inert) until a swipe settles on one, which replaces
 // the address with that screen's.
 export function MainTabs({ screens }: { screens: ReactNode[] }) {
-  const at = mainTabIndex(useLocation().pathname)
+  const { pathname, key } = useLocation()
+  const at = mainTabIndex(pathname)
   const navigate = useNavigate()
   const shared = useContext(StripContext)
   const setNearest = shared?.setNearest
   const onTop = shared?.onTop
+  const places = shared?.places
   const strip = useRef<HTMLDivElement>(null)
   const panes = useRef<(HTMLDivElement | null)[]>([])
+  const contents = useRef<(HTMLDivElement | null)[]>([])
+
+  // As on an iPhone, the Main Tab Screens open at their tops, and going back to them returns each to
+  // where it was. The strip keeps where each is scrolled as the Owner scrolls it, under its history
+  // entry; a swipe replaces the entry, which takes it over. Nothing is kept as the strip goes, so
+  // effects that run twice (React's StrictMode) can't keep a screen half restored.
+  const navigationType = useNavigationType()
+  const arrival = useRef({ key, back: navigationType === 'POP' })
+  const tops = useRef<number[] | null>(null)
+  // How to let go of each screen being held where it was, for a tap on its tab scrolling it up.
+  const holds = useRef<(() => void)[]>([])
+  useLayoutEffect(() => {
+    if (!places) return
+    const saved = arrival.current.back ? places.get(arrival.current.key) : undefined
+    const live = saved ? [...saved] : panes.current.map(() => 0)
+    tops.current = live
+    // A screen being held where it was isn't the Owner scrolling it.
+    const held = new Set<number>()
+    const releases = saved
+      ? live.map((top, i) => {
+          const pane = panes.current[i]
+          const content = contents.current[i]
+          if (!pane || !content) return () => {}
+          held.add(i)
+          return holdAt(pane, content, top, () => held.delete(i))
+        })
+      : []
+    holds.current = releases
+    const unlisten = panes.current.map((pane, i) => {
+      if (!pane) return () => {}
+      const scrolled = () => {
+        if (!held.has(i)) live[i] = pane.scrollTop
+      }
+      pane.addEventListener('scroll', scrolled, { passive: true })
+      return () => pane.removeEventListener('scroll', scrolled)
+    })
+    return () => {
+      releases.forEach((release) => release())
+      holds.current = []
+      unlisten.forEach((stop) => stop())
+    }
+  }, [places])
+  useEffect(() => {
+    if (!places || !tops.current) return
+    places.delete(key)
+    places.set(key, tops.current)
+    // Every swipe and tab tap makes a history entry: only the latest are kept, oldest let go first.
+    for (const old of places.keys()) {
+      if (places.size <= keptPlaces) break
+      places.delete(old)
+    }
+  }, [key, places])
 
   // The other two, once the one on view has appeared.
   const [all, setAll] = useState(false)
@@ -51,6 +105,8 @@ export function MainTabs({ screens }: { screens: ReactNode[] }) {
   useEffect(() => {
     onTop?.(() => {
       const pane = panes.current[at]
+      // No longer held where it was, so its content loading can't pull it back down.
+      holds.current[at]?.()
       if (pane) scrollUp(pane)
     })
     return () => onTop?.(null)
@@ -104,12 +160,21 @@ export function MainTabs({ screens }: { screens: ReactNode[] }) {
           aria-hidden={i !== at || undefined}
           className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto bg-bg px-4 pt-[env(safe-area-inset-top)] pb-[calc(76px+env(safe-area-inset-bottom))]"
         >
-          {(i === at || all) && <OnViewContext value={i === at}>{screen}</OnViewContext>}
+          <div
+            ref={(content) => {
+              contents.current[i] = content
+            }}
+          >
+            {(i === at || all) && <OnViewContext value={i === at}>{screen}</OnViewContext>}
+          </div>
         </div>
       ))}
     </div>
   )
 }
+
+// How many history entries the strip keeps where its screens were scrolled, for going back to them.
+const keptPlaces = 50
 
 // Whether to scroll `element` smoothly: not under reduced motion, nor in jsdom, which has no scrollTo
 // on elements.
@@ -129,4 +194,33 @@ function scrollAcross(strip: HTMLElement, left: number): boolean {
 function scrollUp(pane: HTMLElement) {
   if (smoothly(pane)) pane.scrollTo({ top: 0, behavior: 'smooth' })
   else pane.scrollTop = 0
+}
+
+// Scrolls a Main Tab Screen gone back to down to `top`, and holds it there while its content loads,
+// which would otherwise leave it short: Home Cards' data, and the screens off view, drawn a frame
+// later. Lets go once there, or once the Owner touches or scrolls that screen (a finger, a wheel or
+// keys), and says so with `released`. Returns how to let go sooner. jsdom has no ResizeObserver, and
+// doesn't limit scrollTop to the content.
+function holdAt(pane: HTMLElement, content: HTMLElement, top: number, released: () => void): () => void {
+  pane.scrollTop = top
+  if (Math.abs(pane.scrollTop - top) <= 1 || typeof ResizeObserver === 'undefined') {
+    released()
+    return () => {}
+  }
+  const observer = new ResizeObserver(() => {
+    pane.scrollTop = top
+    if (Math.abs(pane.scrollTop - top) <= 1) stop()
+  })
+  function stop() {
+    observer.disconnect()
+    pane.removeEventListener('touchstart', stop)
+    pane.removeEventListener('wheel', stop)
+    pane.removeEventListener('keydown', stop)
+    released()
+  }
+  observer.observe(content)
+  pane.addEventListener('touchstart', stop, { passive: true })
+  pane.addEventListener('wheel', stop, { passive: true })
+  pane.addEventListener('keydown', stop)
+  return stop
 }

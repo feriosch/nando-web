@@ -67,7 +67,7 @@ function withModules(...names: string[]): Registry {
 // The Main Tab Screens' strip once all three are drawn, as wide as the iPhone 17's screen: jsdom lays
 // nothing out.
 async function drawnStrip() {
-  await screen.findByRole('heading', { level: 1, name: 'Settings', hidden: true })
+  for (const title of ['Home', 'Modules', 'Settings']) await screen.findByRole('heading', { level: 1, name: title, hidden: true })
   const strip = screen.getByRole('main').firstElementChild as HTMLElement
   Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 402 })
   return strip
@@ -83,6 +83,33 @@ async function swipeTo(index: number) {
     strip.dispatchEvent(new Event('scroll'))
     strip.dispatchEvent(new Event('scrollend'))
   })
+}
+
+// The Main Tab Screen titled `title` in the strip, which scrolls on its own.
+function mainTabScreen(title: string) {
+  return screen.getByRole('heading', { level: 1, name: title, hidden: true }).closest('main > div > div') as HTMLElement
+}
+
+// The Owner scrolls the Main Tab Screen titled `title` to `top`: jsdom fires no scroll event of its own.
+function scrollScreen(title: string, top: number) {
+  const pane = mainTabScreen(title)
+  act(() => {
+    pane.scrollTop = top
+    pane.dispatchEvent(new Event('scroll'))
+  })
+}
+
+// A Habits screen whose usual back link is Habits, opened from a Main Tab Screen instead, and a
+// registry where Home and Settings each have a link to it.
+function Streak() {
+  return <ScreenHeader back={useBackLink({ to: '/habits', label: 'Habits' })} title="Streak" />
+}
+const streaks: Registry = {
+  core: {
+    homeCards: [{ id: 'streak', Component: () => <Link to="/habits/streaks/7">Reading streak</Link> }],
+    settingsSections: [{ id: 'streaks', title: 'Streaks', Component: () => <Link to="/habits/streaks/8">Running streak</Link> }],
+  },
+  modules: [{ ...module('Habits'), routes: [{ path: 'streaks/:id', element: <Streak /> }] }],
 }
 
 function tabNames() {
@@ -261,6 +288,107 @@ describe('Core shell', () => {
     expect(settings.scrollTop).toBe(0)
     expect(router.state.location.pathname).toBe('/settings')
     expect(router.state.historyAction).toBe('POP')
+  })
+
+  it('goes back to Home scrolled as it was left, from a screen opened from a Home Card', async () => {
+    const user = userEvent.setup()
+    renderShell(streaks)
+    await drawnStrip()
+    scrollScreen('Home', 500)
+
+    await user.click(screen.getByRole('link', { name: 'Reading streak' }))
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Home' }))
+
+    await drawnStrip()
+    expect(mainTabScreen('Home').scrollTop).toBe(500)
+  })
+
+  it('goes back to every Main Tab Screen as it was left, on the screen that was on view', async () => {
+    const user = userEvent.setup()
+    const router = renderShell(streaks)
+    await drawnStrip()
+    scrollScreen('Home', 300)
+    await swipeTo(2)
+    scrollScreen('Settings', 700)
+
+    await user.click(screen.getByRole('link', { name: 'Running streak' }))
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }))
+
+    await drawnStrip()
+    expect(router.state.location.pathname).toBe('/settings')
+    expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Settings'])
+    expect(mainTabScreen('Home').scrollTop).toBe(300)
+    expect(mainTabScreen('Settings').scrollTop).toBe(700)
+  })
+
+  it('lets go of a screen gone back to when its tab scrolls it up, though its content was still loading', async () => {
+    // jsdom lays nothing out: here a screen can't scroll past `limit`, as if its content ended there,
+    // and a ResizeObserver reports the content growing when `grow` is called.
+    let limit = Infinity
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get() {
+        return scrollTop.get!.call(this)
+      },
+      set(top: number) {
+        scrollTop.set!.call(this, Math.min(top, limit))
+      },
+    })
+    const watching = new Set<() => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly report: () => void
+        constructor(callback: () => void) {
+          this.report = () => callback()
+        }
+        observe() {
+          watching.add(this.report)
+        }
+        disconnect() {
+          watching.delete(this.report)
+        }
+      },
+    )
+    const grow = () => act(() => [...watching].forEach((report) => report()))
+    try {
+      const user = userEvent.setup()
+      renderShell(streaks)
+      await drawnStrip()
+      scrollScreen('Home', 500)
+      await user.click(screen.getByRole('link', { name: 'Reading streak' }))
+
+      // Back to Home, its content still loading: held as far down as it goes.
+      limit = 200
+      await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Home' }))
+      await drawnStrip()
+      expect(mainTabScreen('Home').scrollTop).toBe(200)
+
+      await user.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Home' }))
+      expect(mainTabScreen('Home').scrollTop).toBe(0)
+
+      // Its content loaded, it stays at the top the Owner asked for.
+      limit = Infinity
+      grow()
+      expect(mainTabScreen('Home').scrollTop).toBe(0)
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop')
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('opens the Main Tab Screens at their tops when a tab opens them afresh', async () => {
+    const user = userEvent.setup()
+    renderShell(streaks)
+    await drawnStrip()
+    scrollScreen('Home', 500)
+    await user.click(screen.getByRole('link', { name: 'Reading streak' }))
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Home' }))
+
+    await drawnStrip()
+    expect(mainTabScreen('Home').scrollTop).toBe(0)
   })
 
   it('has a tab bar with Home, Modules and Settings, whatever the number of Modules', () => {

@@ -59,6 +59,7 @@ All in `src/core/ui/`:
 - `Switch`, `SegmentedControl` (React Aria `ToggleButtonGroup`).
 - `PickerRow` (label left, value right in `sub`, the whole row opens the native picker) and `Picker` (the same, inline, named by `label`): a transparent native `<select>` over the value, so a tap opens the iPhone's wheel. Use them for any pick-one-of-many value in a row.
 - `saveFooter(saved, problem)` (`saveFooter.tsx`): a form's footer, "Saved." as a status or the problem as an alert, passed as the `GroupedList`'s `footer`. Validation and save errors go under the group they belong to.
+- `Locked` (`Locked.tsx`): something kept in place but out of use, dimmed, untappable and hidden from VoiceOver, such as a Settings form waiting for its settings to load again.
 - `pillClasses` (`pill.ts`): the pill's look for the rare native `<button>` that must handle its own click, such as one asking for a permission Safari grants only within a tap's click.
 - `lucideProps` (`icons.ts`): spread on every lucide icon so it is 24px, stroke 1.8, hidden from screen readers.
 
@@ -73,7 +74,7 @@ Interactive parts are React Aria Components (`Modal`/`Dialog`, `Switch`, `Number
 ## Motion
 
 - Screen changes are View Transitions with a short slide: put `viewTransition` on every `Link` that changes screens (the tab bar, `ScreenHeader`'s back link and the Modules screen's tiles already do). Where the API is missing, the change is instant.
-- The Main Tab Screens (Home, Modules, Settings) are one strip the Owner swipes across (ADR 0019, `src/core/shell/MainTabs.tsx`): a CSS scroll-snap strip that Safari moves under the finger, each screen scrolling on its own. When a swipe settles, the address is replaced; the tab bar's highlight follows past halfway. A tab tap between them scrolls the strip instead of a View Transition, and a tap on the current tab scrolls its screen to the top. The two screens off view are drawn but `inert`; a form there that sends everything back waits for a load since its screen came on view (`useLoadedSinceOnView`).
+- The Main Tab Screens (Home, Modules, Settings) are one strip the Owner swipes across (ADR 0019, `src/core/shell/MainTabs.tsx`): a CSS scroll-snap strip that Safari moves under the finger, each screen scrolling on its own. When a swipe settles, the address is replaced; the tab bar's highlight follows past halfway. A tab tap between them scrolls the strip instead of a View Transition, and a tap on the current tab scrolls its screen to the top. The two screens off view are drawn but `inert`. Each screen keeps its place while the Owner swipes away and back, and going back to the strip returns all three where they were; arriving afresh opens them at their tops. A form that sends everything back (Settings' General, Japanese, Career) stays `Locked` until it has loaded since its screen came on view (`useLoadedSinceOnView`), so it never saves a stale copy and Settings keeps its height.
 - Sheets slide up and switches slide; keep any new motion under 300ms.
 - Everything is off under `prefers-reduced-motion`: `src/index.css` zeroes animations and transitions, so new motion needs nothing extra as long as it is CSS.
 

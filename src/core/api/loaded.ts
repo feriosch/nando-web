@@ -7,15 +7,17 @@ type Loadable = {
   refetch: () => Promise<{ isSuccess: boolean }>
 }
 
-// Whether `query` has loaded successfully since its screen came on view, so a form can start from
-// what the server has now rather than a cached copy, or nothing at all after a failed load. Once true
-// it stays true for that visit, so a failed refetch later doesn't take away a form being filled in.
+// Whether `query` has loaded successfully since its screen came on view (`fresh`), so a form that
+// sends everything back starts from what the server has now rather than a cached copy, which could
+// undo a change made elsewhere. Once fresh, it stays fresh for that visit, so a failed refetch later
+// doesn't take away a form being filled in.
 //
 // A screen opened on its own comes on view as it mounts. Settings is also drawn beside Home and
 // Modules in the strip (ADR 0019), long before the Owner may swipe to it: there, each time a swipe
-// or a tap lands on it, it loads again, and nothing shows until then. `visit` counts those landings,
-// for a form to start afresh from each (as its `key`).
-export function useLoadedSinceOnView(query: Loadable): { loaded: boolean; visit: number } {
+// or a tap lands on it, it loads again. Meanwhile a form shows locked (`Locked`), keeping its place
+// so Settings keeps where it was scrolled, and starts afresh from each fresh load: `formKey` is its
+// `key`.
+export function useLoadedSinceOnView(query: Loadable): { fresh: boolean; formKey: number } {
   const onView = useContext(OnViewContext)
   const [visit, setVisit] = useState(0)
   const [wasOnView, setWasOnView] = useState(onView)
@@ -46,5 +48,5 @@ export function useLoadedSinceOnView(query: Loadable): { loaded: boolean; visit:
       : landing?.visit === visit && (landing.ok || query.isSuccess)
   const [loadedOn, setLoadedOn] = useState<number | null>(loadedNow ? visit : null)
   if (loadedNow && loadedOn !== visit) setLoadedOn(visit)
-  return { loaded: onView && (loadedOn === visit || loadedNow), visit }
+  return { fresh: onView && (loadedOn === visit || loadedNow), formKey: loadedNow ? visit : (loadedOn ?? -1) }
 }
