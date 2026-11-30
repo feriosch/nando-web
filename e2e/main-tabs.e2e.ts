@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { settings } from './draw'
+import { swipe } from './touch'
 
 // The Main Tab Screens, Home, Modules and Settings, side by side in one strip (ADR 0019), swiped with
 // a finger in a real browser: the strip snaps to a screen, and the address follows it, replaced.
@@ -28,20 +29,6 @@ async function fakeApi(page: Page) {
       return route.fulfill({ status: 501 })
     },
   )
-}
-
-// A finger put down at (x, y), dragged by (dx, dy) over a few frames and lifted, as touch events:
-// Chromium scrolls as on a phone.
-async function swipe(page: Page, { x, y, dx, dy }: { x: number; y: number; dx: number; dy: number }) {
-  const cdp = await page.context().newCDPSession(page)
-  const at = (step: number) => [{ x: x + (dx * step) / 12, y: y + (dy * step) / 12, id: 1 }]
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
-  for (let step = 1; step <= 12; step++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) })
-    await page.waitForTimeout(16)
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await cdp.detach()
 }
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })

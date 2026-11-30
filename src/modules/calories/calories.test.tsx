@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, fakeConnection, noPush, renderApp, type Answer, type Answers } from '../../test/app'
@@ -76,6 +76,30 @@ function findEntry(text: string) {
 // Opens the Day picker's chip for the Day named `name`, such as "Thursday, 5 November".
 async function pickDay(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(within(await screen.findByRole('group', { name: 'Day' })).getByRole('button', { name }))
+}
+
+// The Day view's strip of the Days of the Editable Window, as wide as the iPhone 17's screen: jsdom lays
+// nothing out.
+async function dayStrip() {
+  const strip = await screen.findByRole('group', { name: 'Days' })
+  Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 402 })
+  return strip
+}
+
+// The Owner swipes the Days' strip to `index` (0 the oldest Day, 7 today); with `settle`, it comes to
+// rest there, as Safari reports it.
+async function swipeDays(index: number, { settle = true } = {}) {
+  const strip = await dayStrip()
+  act(() => {
+    strip.scrollLeft = index * 402
+    strip.dispatchEvent(new Event('scroll'))
+    if (settle) strip.dispatchEvent(new Event('scrollend'))
+  })
+}
+
+// Whether the chip for the Day named `name`, such as "Sunday, 8 November", is the one highlighted.
+function chip(name: string) {
+  return within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name })
 }
 
 function renderCalories(path: string, answers: Answers) {
@@ -193,6 +217,107 @@ describe('Choosing a Day', () => {
     expect(await screen.findByText('Not logged')).toBeInTheDocument()
     expect(screen.getByText('Nothing logged for this Day yet.')).toBeInTheDocument()
     expect(screen.queryByText(/0 kcal|kcal left/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Swiping between Days', () => {
+  it('lays the Days of the Editable Window side by side, today on view and only it in reach', async () => {
+    renderCalories('/calories', {
+      ...caloriesServer({ day: '2026-11-09', entries: [entry({ id: 'e1', day: '2026-11-09', name: 'Ramen', kcalPerServing: 800 })] }),
+      ...caloriesServer({ day: '2026-11-08', entries: [entry({ id: 'e2', day: '2026-11-08', name: 'Natto', kcalPerServing: 100 })] }),
+    })
+
+    const strip = await dayStrip()
+    expect(strip.children).toHaveLength(8)
+    await expectConsumed('800 / 2,000 kcal')
+    expect(screen.getAllByRole('region', { name: 'Summary' })).toHaveLength(1)
+    // Yesterday is drawn beside it, out of reach until a swipe lands on it.
+    expect((await screen.findByText('Natto')).closest('[inert]')).not.toBeNull()
+  })
+
+  it('goes to the Day a swipe lands on, replacing the address', async () => {
+    const { router } = renderCalories('/calories', {
+      ...caloriesServer({ day: '2026-11-09' }),
+      ...caloriesServer({ day: '2026-11-08', entries: [entry({ id: 'e2', day: '2026-11-08', name: 'Natto', kcalPerServing: 100 })] }),
+    })
+
+    await swipeDays(6)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sun 8 Nov' })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?day=2026-11-08')
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(chip('Sunday, 8 November')).toHaveAttribute('aria-pressed', 'true')
+    await expectConsumed('100 / 2,000 kcal')
+  })
+})
+
+describe('Swiping between Days, the Day picker', () => {
+  it('highlights the next Day once a swipe is past halfway, before the address follows', async () => {
+    const { router } = renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-08' }) })
+
+    await swipeDays(6.6, { settle: false })
+    expect(chip('Monday, 9 November')).toHaveAttribute('aria-pressed', 'true')
+
+    await swipeDays(6.4, { settle: false })
+    expect(chip('Sunday, 8 November')).toHaveAttribute('aria-pressed', 'true')
+    expect(chip('Monday, 9 November')).toHaveAttribute('aria-pressed', 'false')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('leaves the chips where the Owner scrolled them until a Day is landed on', async () => {
+    renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-08' }) })
+    await dayStrip()
+    const chips = screen.getByRole('group', { name: 'Day' })
+    chips.scrollLeft = 120
+
+    // The Day view redraws as the highlight moves mid-swipe.
+    await swipeDays(6.4, { settle: false })
+
+    expect(chips.scrollLeft).toBe(120)
+  })
+
+  it("waits for the strip to rest on a Day before going to it", async () => {
+    const { router } = renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-08' }) })
+
+    // Stopped between two Days, the Owner's finger still on it.
+    await swipeDays(6.4)
+
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('slides the strip across to the Day of a chip tapped, replacing the address', async () => {
+    const user = userEvent.setup()
+    const { router } = renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-05' }) })
+    const strip = await dayStrip()
+
+    await pickDay(user, 'Thursday, 5 November')
+
+    expect(strip.scrollLeft).toBe(3 * 402)
+    expect(router.state.location.search).toBe('?day=2026-11-05')
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thu 5 Nov' })).toBeInTheDocument()
+  })
+
+  it('shows a Day older than the Editable Window on its own, with nothing to swipe to', async () => {
+    renderCalories('/calories?day=2026-11-01', caloriesServer({ day: '2026-11-01' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sun 1 Nov' })).toBeInTheDocument()
+    expect((await dayStrip()).children).toHaveLength(1)
+  })
+
+  it('stays on a Day other than today at midnight, and on its own once it has left the Editable Window', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-11-08T20:00:00Z'))
+    renderCalories('/calories?day=2026-11-02', { ...caloriesServer({ day: '2026-11-02' }), ...caloriesServer({ day: '2026-11-10' }) })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mon 2 Nov' })).toBeInTheDocument()
+    expect((await dayStrip()).children).toHaveLength(8)
+
+    // Tuesday 10 November, 00:00 in Tokyo: Monday 2 November leaves the Editable Window.
+    vi.setSystemTime(new Date('2026-11-09T15:00:00Z'))
+    vi.advanceTimersByTime(60_000)
+
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Days' }).children).toHaveLength(1))
+    expect(screen.getByRole('heading', { level: 1, name: 'Mon 2 Nov' })).toBeInTheDocument()
   })
 })
 
