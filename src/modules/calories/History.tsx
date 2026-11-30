@@ -12,6 +12,7 @@ import { ScreenHeader } from '../../core/ui/ScreenHeader'
 import { Bar } from './Board'
 import { activityLine, consumedAgainstLimit, formatDay, usedOf, weekName, type DayTotals } from './calories'
 import { rowLinkClasses } from './rows'
+import { useBackLink } from '../../core/ui/cameFrom'
 
 // How many Days the list shows at first, and how many more each "Show older" adds.
 const pageDays = 30
@@ -50,7 +51,7 @@ export function History() {
 
   return (
     <>
-      <ScreenHeader title="History" back={{ to: '/calories', label: 'Today' }} />
+      <ScreenHeader title="History" back={useBackLink({ to: '/calories', label: 'Today' })} />
       {(settings.isError || history.isError) && !olderFailed && problem}
       {history.data && today && (
         <>

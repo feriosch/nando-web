@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { OnViewContext } from './onView'
+import { PlacesContext } from './places'
 
 // Screens side by side in one strip the Owner swipes across, the Main Tab Screens' (ADR 0019) and the
 // Calories Day view's Days (ADR 0020). Safari tracks the finger and snaps the strip to one screen at a
@@ -14,15 +15,16 @@ import { OnViewContext } from './onView'
 // - The screen on view is drawn first; a frame later, those within `reach` of it, and later any the
 //   strip comes within `reach` of. Screens off view are inert.
 // - `onTop` is handed how to scroll the screen on view to its top, for a tap on its own tab.
-// - With `places`, the strip keeps where each screen is scrolled by history entry: going back to it
-//   returns each where it was; arriving afresh, all are at their tops.
+// - With `keepsPlaces`, the strip keeps where each screen is scrolled by history entry, in the
+//   PlacesContext the shell provides: going back to it returns each where it was; arriving afresh,
+//   all are at their tops.
 export function SnapStrip({
   screens,
   at,
   onSettle,
   onNearest,
   onTop,
-  places,
+  keepsPlaces = false,
   reach = 1,
   label,
   className = '',
@@ -33,13 +35,15 @@ export function SnapStrip({
   onSettle: (index: number) => void
   onNearest?: (index: number) => void
   onTop?: (scroll: (() => void) | null) => void
-  places?: Map<string, number[]>
+  keepsPlaces?: boolean
   reach?: number
   label?: string
   className?: string
   paneClassName?: string
 }) {
   const { key } = useLocation()
+  const shared = useContext(PlacesContext)
+  const places = keepsPlaces ? shared : undefined
   const strip = useRef<HTMLDivElement>(null)
   const panes = useRef<(HTMLDivElement | null)[]>([])
   const contents = useRef<(HTMLDivElement | null)[]>([])
@@ -218,7 +222,7 @@ export function SnapStrip({
   )
 }
 
-// How many history entries the strip keeps where its screens were scrolled, for going back to them.
+// How many history entries the strips keep where their screens were scrolled, for going back to them.
 const keptPlaces = 50
 
 // Whether to scroll `element` smoothly: not under reduced motion, nor in jsdom, which has no scrollTo

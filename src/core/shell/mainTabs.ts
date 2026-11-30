@@ -27,9 +27,6 @@ export type Strip = {
   setNearest: (index: number | null) => void
   onTop: (scroll: (() => void) | null) => void
   scrollToTop: () => void
-  // Where each Main Tab Screen was scrolled when the strip was left, by history entry
-  // (location.key), for going back to it.
-  places: Map<string, number[]>
 }
 
 export const StripContext = createContext<Strip | null>(null)

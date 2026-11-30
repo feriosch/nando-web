@@ -83,3 +83,21 @@ test('scrolls the Day with a mostly vertical drag, staying on it', async ({ page
   await expect(page).toHaveURL('/calories')
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeInViewport()
 })
+
+test('goes back from Meals to the Day scrolled as it was left', async ({ page }) => {
+  await open(page)
+  // Today, the last of the Days, which scroll on their own.
+  const today = page.getByRole('group', { name: 'Days' }).locator('xpath=div[8]')
+  const where = await today.evaluate((day) => {
+    day.scrollTo(0, 400)
+    return day.scrollTop
+  })
+  expect(where).toBeGreaterThan(300)
+
+  await page.getByRole('link', { name: 'Meals' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Meals' })).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Today' }).click()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
+  await expect.poll(() => today.evaluate((day) => day.scrollTop)).toBe(where)
+})

@@ -6,6 +6,7 @@ import { EmptyNote } from '../../core/ui/Notice'
 import { ScreenHeader } from '../../core/ui/ScreenHeader'
 import { kcal, type Meal } from './calories'
 import { rowClasses, Tile } from './rows'
+import { useBackLink } from '../../core/ui/cameFrom'
 
 // The Meals screen: every Meal in use, by name, then the archived ones, to read only. The Calories
 // Assistant saves, changes and archives them.
@@ -22,7 +23,7 @@ export function Meals() {
       <ScreenHeader
         title="Meals"
         subtitle={meals.data && archived.data && countLine(meals.data.length, archived.data.length)}
-        back={{ to: '/calories', label: 'Today' }}
+        back={useBackLink({ to: '/calories', label: 'Today' })}
       />
       {(meals.isError || archived.isError) && (
         <LoadProblem

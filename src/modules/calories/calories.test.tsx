@@ -97,6 +97,21 @@ async function swipeDays(index: number, { settle = true } = {}) {
   })
 }
 
+// The Owner scrolls the Day at `index` of the strip (0 the oldest Day, 7 today) to `top`: jsdom fires no
+// scroll event of its own.
+async function scrollDay(index: number, top: number) {
+  const day = (await dayStrip()).children[index] as HTMLElement
+  act(() => {
+    day.scrollTop = top
+    day.dispatchEvent(new Event('scroll'))
+  })
+}
+
+// Where the Day at `index` of the strip is scrolled.
+async function dayScrolled(index: number) {
+  return ((await dayStrip()).children[index] as HTMLElement).scrollTop
+}
+
 // Whether the chip for the Day named `name`, such as "Sunday, 8 November", is the one highlighted.
 function chip(name: string) {
   return within(screen.getByRole('group', { name: 'Day' })).getByRole('button', { name })
@@ -321,6 +336,67 @@ describe('Swiping between Days, the Day picker', () => {
   })
 })
 
+describe('Each Day keeps its place', () => {
+  it('goes back from Meals to the Day it was on, scrolled as it was left', async () => {
+    const user = userEvent.setup()
+    const { router } = renderCalories('/calories', {
+      ...caloriesServer({ day: '2026-11-09' }),
+      ...caloriesServer({ day: '2026-11-08' }),
+      ...mealsServer([onigiri]),
+    })
+    await swipeDays(6)
+    await screen.findByRole('heading', { level: 1, name: 'Sun 8 Nov' })
+    await scrollDay(6, 400)
+
+    await user.click(screen.getByRole('link', { name: 'Meals' }))
+    await screen.findByRole('heading', { level: 1, name: 'Meals' })
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Sun 8 Nov' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sun 8 Nov' })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?day=2026-11-08')
+    expect(await dayScrolled(6)).toBe(400)
+  })
+
+  it('goes back from History with every Day where it was left', async () => {
+    const user = userEvent.setup()
+    renderCalories('/calories', {
+      ...caloriesServer({ day: '2026-11-09' }),
+      ...caloriesServer({ day: '2026-11-08' }),
+      'GET /api/calories/history': { status: 200, body: [] },
+    })
+    await scrollDay(7, 300)
+    await swipeDays(6)
+    await screen.findByRole('heading', { level: 1, name: 'Sun 8 Nov' })
+    await scrollDay(6, 500)
+
+    await user.click(screen.getByRole('link', { name: 'History' }))
+    await screen.findByRole('heading', { level: 1, name: 'History' })
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Sun 8 Nov' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sun 8 Nov' })).toBeInTheDocument()
+    expect(await dayScrolled(6)).toBe(500)
+    expect(await dayScrolled(7)).toBe(300)
+  })
+
+  it('opens on Today at its top from the Calories Home Card', async () => {
+    const user = userEvent.setup()
+    renderCalories('/calories', {
+      ...caloriesServer({ day: '2026-11-09' }),
+      'GET /api/calories/home-card': {
+        status: 200,
+        body: { day: '2026-11-09', consumedCalories: null, dailyLimit: 2000, remaining: null, overLimit: null, steps: null, burnedCalories: null },
+      },
+    })
+    await scrollDay(7, 300)
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Home' }))
+    await user.click(within(await caloriesCard()).getByRole('link', { name: 'Today' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument()
+    expect(await dayScrolled(7)).toBe(0)
+  })
+})
+
 describe('Read-only', () => {
   it('says an empty Day is logged with the Calories Assistant in Telegram', async () => {
     renderCalories('/calories', caloriesServer({ day: '2026-11-09' }))
@@ -424,7 +500,7 @@ describe('Meals', () => {
     expect(sent.filter((request) => request.method !== 'GET')).toEqual([])
   })
 
-  it('goes back to today from Meals opened on another Day', async () => {
+  it('goes back from Meals to the Day it was opened from, named after it', async () => {
     const user = userEvent.setup()
     const { router } = renderCalories('/calories', {
       ...caloriesServer({ day: '2026-11-09' }),
@@ -436,11 +512,12 @@ describe('Meals', () => {
 
     await user.click(screen.getByRole('link', { name: 'Meals' }))
     await screen.findByRole('heading', { level: 1, name: 'Meals' })
-    await user.click(screen.getByRole('link', { name: 'Today' }))
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Thu 5 Nov' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument()
-    expect(router.state.location.search).toBe('')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thu 5 Nov' })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?day=2026-11-05')
   })
+
 })
 
 describe('When something fails', () => {

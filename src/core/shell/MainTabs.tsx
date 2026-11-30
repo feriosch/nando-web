@@ -24,7 +24,7 @@ export function MainTabs({ screens }: { screens: ReactNode[] }) {
       onSettle={(index) => navigate(mainTabPaths[index], { replace: true, state: swipedState })}
       onNearest={setNearest}
       onTop={shared?.onTop}
-      places={shared?.places}
+      keepsPlaces
       className="fixed inset-0"
       paneClassName="bg-bg px-4 pt-[env(safe-area-inset-top)] pb-[calc(76px+env(safe-area-inset-bottom))]"
     />
