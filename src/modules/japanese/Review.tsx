@@ -33,8 +33,8 @@ import {
 } from './reviews'
 
 // The Review screen, at /japanese/review/:deck: the Deck's next Card, its front first; a tap turns it
-// over to its answer, and back again, and on its answer the Owner grades it with one of four buttons, each saying when the Card
-// would come back (ADR 0018). From the answer they can ask Claude to improve the Word for that
+// over to its answer, and back again. On its answer the Owner grades it with one of four buttons,
+// each saying when the Card would come back (ADR 0018). From the answer they can ask Claude to improve the Word for that
 // direction. Undo takes back the last grade.
 export function Review() {
   const { deck } = useParams()
@@ -118,7 +118,8 @@ function DeckReview({ deck }: { deck: DeckName }) {
           <AriaButton
             aria-label={flipped ? 'Show front' : 'Show answer'}
             onPress={flip}
-            className="absolute inset-0 flex w-full items-end justify-center rounded-[22px] border-0 bg-transparent pb-7 text-[13px] font-normal text-sub data-[pressed]:bg-ink/5"
+            // Pressed, the front dims; the answer doesn't, as a finger landing to scroll it would.
+            className={`absolute inset-0 flex w-full items-end justify-center rounded-[22px] border-0 bg-transparent pb-7 text-[13px] font-normal text-sub ${flipped ? '' : 'data-[pressed]:bg-ink/5'}`}
           >
             {!flipped && <span aria-hidden>Tap to show the answer</span>}
           </AriaButton>
@@ -188,16 +189,23 @@ function useFlip(ref: RefObject<HTMLElement | null>, shown: string, flipped: boo
       turn.current = null
     }
   }, [shown])
-  // The side turned edge-on stays so until the other is on screen, which then turns in from there.
+  // The side turned edge-on stays so until the other is on screen, which then turns in from there;
+  // taps while it does do nothing either.
   useLayoutEffect(() => {
     const turned = turn.current
-    if (!turned) return
     turn.current = null
+    if (!turned || !ref.current) return
     turned.animation.cancel?.()
-    ref.current?.animate([{ transform: arriving }, { transform: upright }], {
+    const animation = ref.current.animate([{ transform: arriving }, { transform: upright }], {
       duration: turnInMs,
       easing: 'ease-out',
     })
+    turn.current = { shown: turned.shown, animation }
+    void animation.finished
+      .catch(() => {})
+      .then(() => {
+        if (turn.current?.animation === animation) turn.current = null
+      })
     // `ref` never changes; the side shown does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flipped])

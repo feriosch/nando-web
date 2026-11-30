@@ -615,6 +615,11 @@ describe('Flipping a Card', () => {
     await user.click(await screen.findByRole('button', { name: 'Show answer' }))
     finish[0]()
     await screen.findByRole('button', { name: 'Show front' })
+    // A tap while the answer turns in does nothing.
+    await user.click(screen.getByRole('button', { name: 'Show front' }))
+    expect(animate).toHaveBeenCalledTimes(2)
+    finish[1]()
+    await new Promise((resolve) => setTimeout(resolve))
 
     await user.click(screen.getByRole('button', { name: 'Show front' }))
 
