@@ -364,6 +364,17 @@
   }
 }
 
+/* A Card's answer turning in, after its front turned edge-on (useFlip in Review.tsx). */
+@keyframes card-turn-in {
+  from {
+    transform: perspective(1200px) rotateY(-90deg);
+  }
+}
+
+.card-turn-in {
+  animation: 150ms ease-out both card-turn-in;
+}
+
 ::view-transition-old(root) {
   animation: 160ms ease-in both slide-out;
 }

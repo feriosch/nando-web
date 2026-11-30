@@ -62,6 +62,8 @@ export type Card = {
   // Null unless the Card is a Leech: forgotten 8 times, or 4 more since Claude last improved its
   // Word for it. `wordRequest` is the open improve Word Request asked for it, or null.
   leech: { wordRequest: string | null } | null
+  // The open improve Word Request naming this Card's Deck, Leech or not, or null.
+  wordRequest: string | null
 }
 
 // A Deck as GET /api/japanese/decks/{deck}/next answers it: its next Card, or null when there is

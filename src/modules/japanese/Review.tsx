@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
 import { Link, Navigate, useParams } from 'react-router'
 import { ApiError } from '../../core/api/client'
@@ -32,9 +32,10 @@ import {
   type Related,
 } from './reviews'
 
-// The Review screen, at /japanese/review/:deck: the Deck's next Card, its front first; a tap flips it
-// to its answer, and the Owner grades it with one of four buttons, each saying when the Card would
-// come back (ADR 0018). Undo takes back the last grade.
+// The Review screen, at /japanese/review/:deck: the Deck's next Card, its front first; a tap turns it
+// over to its answer, and the Owner grades it with one of four buttons, each saying when the Card
+// would come back (ADR 0018). From the answer they can ask Claude to improve the Word for that
+// direction. Undo takes back the last grade.
 export function Review() {
   const { deck } = useParams()
   if (!isDeckName(deck)) return <Navigate to="/japanese" replace />
@@ -60,6 +61,8 @@ function DeckReview({ deck }: { deck: DeckName }) {
     setFlipped(false)
   }
   useReloadAt(next.data?.nextAt ?? null, next.dataUpdatedAt, () => void next.refetch())
+  const cardRef = useRef<HTMLDivElement>(null)
+  const flip = useFlip(cardRef, shown, flipped, () => setFlipped(true))
 
   const busy = grade.isPending || undo.isPending
   const sendGrade = (g: Grade) => {
@@ -99,7 +102,10 @@ function DeckReview({ deck }: { deck: DeckName }) {
       {next.data && !card && <Done deck={next.data} />}
       {card && (
         // The Card is read out on its own; on its front, a button over the whole of it flips it.
-        <div className={`relative rounded-[22px] bg-surface px-5 pt-7 text-center ${flipped ? 'pb-7' : 'flex min-h-[45vh] flex-col justify-center pb-16'}`}>
+        <div
+          ref={cardRef}
+          className={`relative rounded-[22px] bg-surface px-5 pt-7 text-center ${flipped ? 'card-turn-in pb-7' : 'flex min-h-[45vh] flex-col justify-center pb-16'}`}
+        >
           {card.leech && (
             <p className="mt-0 mb-3">
               <Chip tone="n1">Leech</Chip>
@@ -108,11 +114,11 @@ function DeckReview({ deck }: { deck: DeckName }) {
           <section aria-label="Card">
             <Face card={card} flipped={flipped} />
           </section>
-          {flipped && card.leech && <AskAboutLeech key={card.id} card={card} asked={card.leech.wordRequest !== null} />}
+          {flipped && <AskToImprove key={card.id} card={card} asked={Boolean(card.wordRequest ?? card.leech?.wordRequest)} />}
           {!flipped && (
             <AriaButton
               aria-label="Show answer"
-              onPress={() => setFlipped(true)}
+              onPress={flip}
               className="absolute inset-0 flex w-full items-end justify-center rounded-[22px] border-0 bg-transparent pb-7 text-[13px] font-normal text-sub data-[pressed]:bg-ink/5"
             >
               <span aria-hidden>Tap to show the answer</span>
@@ -130,9 +136,9 @@ function DeckReview({ deck }: { deck: DeckName }) {
   )
 }
 
-// On a Leech's answer: a button asking Claude to improve its Word for this direction, or, once
-// asked, that it was. Grading never waits for it.
-function AskAboutLeech({ card, asked }: { card: Card; asked: boolean }) {
+// On a Card's answer: a button asking Claude to improve its Word for this direction, or, once asked,
+// that it was. Grading never waits for it.
+function AskToImprove({ card, asked }: { card: Card; asked: boolean }) {
   const ask = useAskClaude()
   if (asked || ask.isSuccess) {
     return (
@@ -146,7 +152,7 @@ function AskAboutLeech({ card, asked }: { card: Card; asked: boolean }) {
       <Button
         variant="quiet"
         isDisabled={ask.isPending}
-        onPress={() => ask.mutate({ kind: 'improve', wordId: card.wordId, leech: card.deck })}
+        onPress={() => ask.mutate({ kind: 'improve', wordId: card.wordId, deck: card.deck })}
       >
         Ask Claude to improve
       </Button>
@@ -157,6 +163,51 @@ function AskAboutLeech({ card, asked }: { card: Card; asked: boolean }) {
       )}
     </div>
   )
+}
+
+// How long each half of turning a Card over takes: its front turning away, then its answer turning
+// in (`card-turn-in` in src/index.css), 280ms in all.
+const turnOutMs = 130
+
+// Turns the Card in `ref` over: its front turns edge-on, then `show` shows its answer, which turns
+// in. Under Reduce Motion, or without Web Animations, the answer shows at once. Taps while it turns
+// do nothing more, and a Card that changes meanwhile (`shown`) stays on its front.
+function useFlip(ref: RefObject<HTMLElement | null>, shown: string, flipped: boolean, show: () => void) {
+  const turn = useRef<{ shown: string; animation: Animation } | null>(null)
+  const current = useRef(shown)
+  useLayoutEffect(() => {
+    current.current = shown
+    // Another Card came while the front turned: it shows its own front, upright.
+    if (turn.current && turn.current.shown !== shown) {
+      turn.current.animation.cancel?.()
+      turn.current = null
+    }
+  }, [shown])
+  // The front's turn holds it edge-on until the answer is on screen, which then turns in from there.
+  useLayoutEffect(() => {
+    if (!flipped) return
+    turn.current?.animation.cancel?.()
+    turn.current = null
+  }, [flipped])
+  return () => {
+    const element = ref.current
+    if (turn.current?.shown === shown) return
+    if (!element || typeof element.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      show()
+      return
+    }
+    const animation = element.animate(
+      [{ transform: 'perspective(1200px) rotateY(0deg)' }, { transform: 'perspective(1200px) rotateY(90deg)' }],
+      { duration: turnOutMs, easing: 'ease-in', fill: 'forwards' },
+    )
+    turn.current = { shown, animation }
+    void animation.finished
+      .catch(() => {})
+      .then(() => {
+        // Unless another Card came meanwhile, which the effect above set upright.
+        if (current.current === shown) show()
+      })
+  }
 }
 
 // How the Review Day stands, such as "12 due · 7 new · 30 reviewed".
@@ -213,8 +264,9 @@ function GradeButtons({ card, disabled, onGrade }: { card: Card; disabled: boole
     <div
       role="group"
       aria-label="Grade"
-      // On the screen's own background, so the Card's text never shows through as it scrolls under.
-      className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] -mx-4 mt-2 grid grid-cols-4 gap-2 bg-bg px-4 py-2"
+      // On the screen's own background, so the Card's text never shows through as it scrolls under;
+      // its background also fills the space down to the tab bar.
+      className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] -mx-4 mt-2 grid grid-cols-4 gap-2 bg-bg px-4 py-2 before:absolute before:inset-x-0 before:top-full before:h-[76px] before:bg-bg"
     >
       {grades.map((g) => (
         <AriaButton
