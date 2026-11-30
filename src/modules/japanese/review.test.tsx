@@ -382,6 +382,20 @@ describe("A Card's JLPT level", () => {
 
     expect(within(screen.getByRole('region', { name: 'Card' })).getByText('JLPT N1')).toBeInTheDocument()
   })
+
+  it('stands in for the jlpt_n1 Word Tag on the answer', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, back: { ...ichisouBack, flags: ['common', 'jlpt_n1'], level: 'N1' } })),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    const card = within(screen.getByRole('region', { name: 'Card' }))
+    expect(card.getByText('JLPT N1')).toBeInTheDocument()
+    expect(card.queryByText('jlpt n1')).not.toBeInTheDocument()
+    expect(card.getByText('common')).toBeInTheDocument()
+  })
 })
 
 describe('A Leech', () => {

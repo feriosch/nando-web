@@ -311,7 +311,8 @@ function Face({ card, flipped }: { card: Card; flipped: boolean }) {
 // One side's fields, centred and large, as the Benkyo cards laid them out, with the Word's JLPT
 // level on the back.
 function Side({ side }: { side: CardSide }) {
-  const tags = [...side.flags, ...side.usage]
+  // The level chip says what the jlpt_n1 Word Tag would.
+  const tags = [...side.flags, ...side.usage].filter((tag) => !(side.level === 'N1' && tag === 'jlpt_n1'))
   return (
     <div className="flex flex-col items-center gap-2">
       {side.word && (
