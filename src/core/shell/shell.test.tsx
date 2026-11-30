@@ -321,6 +321,63 @@ describe('Core shell', () => {
     expect(mainTabScreen('Settings').scrollTop).toBe(700)
   })
 
+  it('lets go of a screen gone back to when its tab scrolls it up, though its content was still loading', async () => {
+    // jsdom lays nothing out: here a screen can't scroll past `limit`, as if its content ended there,
+    // and a ResizeObserver reports the content growing when `grow` is called.
+    let limit = Infinity
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get() {
+        return scrollTop.get!.call(this)
+      },
+      set(top: number) {
+        scrollTop.set!.call(this, Math.min(top, limit))
+      },
+    })
+    const watching = new Set<() => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly report: () => void
+        constructor(callback: () => void) {
+          this.report = () => callback()
+        }
+        observe() {
+          watching.add(this.report)
+        }
+        disconnect() {
+          watching.delete(this.report)
+        }
+      },
+    )
+    const grow = () => act(() => [...watching].forEach((report) => report()))
+    try {
+      const user = userEvent.setup()
+      renderShell(streaks)
+      await drawnStrip()
+      scrollScreen('Home', 500)
+      await user.click(screen.getByRole('link', { name: 'Reading streak' }))
+
+      // Back to Home, its content still loading: held as far down as it goes.
+      limit = 200
+      await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Home' }))
+      await drawnStrip()
+      expect(mainTabScreen('Home').scrollTop).toBe(200)
+
+      await user.click(within(screen.getByRole('navigation', { name: 'Tabs' })).getByRole('link', { name: 'Home' }))
+      expect(mainTabScreen('Home').scrollTop).toBe(0)
+
+      // Its content loaded, it stays at the top the Owner asked for.
+      limit = Infinity
+      grow()
+      expect(mainTabScreen('Home').scrollTop).toBe(0)
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop')
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('opens the Main Tab Screens at their tops when a tab opens them afresh', async () => {
     const user = userEvent.setup()
     renderShell(streaks)
