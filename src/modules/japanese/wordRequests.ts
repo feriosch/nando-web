@@ -21,13 +21,13 @@ export type WordRequest = {
   suggestions: string[]
   question: string | null
   choices: string[]
-  // For an improve asked from Leeches, their Decks.
-  leeches: DeckName[]
+  // For an improve asked from the Owner's Cards, the directions they found the Word hard in.
+  decks: DeckName[]
 }
 
 // What the Owner asks: to add `text`, found in `group`, or to improve the Word `wordId`.
-// An improve asked from a Leech names its Card's Deck in `leech`.
-export type Ask = { kind: 'add'; text: string; group: string } | { kind: 'improve'; wordId: string; leech?: DeckName }
+// An improve asked from a Card names its direction, the Card's Deck, in `deck`.
+export type Ask = { kind: 'add'; text: string; group: string } | { kind: 'improve'; wordId: string; deck?: DeckName }
 
 // What came of asking: the Word Request, and whether an open one already asked the same, in which
 // case it is that one, as it is, and no second one was made.
@@ -42,13 +42,20 @@ export function useAskClaude() {
       const { status, body } = await api.postWithStatus<WordRequest>('/api/japanese/word-requests', ask)
       return { wordRequest: body, alreadyAsked: status === 200 }
     },
-    // The Pending strip shows the new Word Request at once, and a Leech asked about keeps saying
-    // so, even once its Card has been graded and comes back before its Deck loads again.
+    // The Pending strip shows the new Word Request at once, and a Card asked about keeps saying
+    // so, even once it has been graded and comes back before its Deck loads again.
     onSuccess: ({ wordRequest }, ask) => {
-      if (ask.kind === 'improve' && ask.leech) {
-        queryClient.setQueryData<Deck>(deckKey(ask.leech), (shown) =>
-          shown?.card?.wordId === ask.wordId && shown.card.leech
-            ? { ...shown, card: { ...shown.card, leech: { wordRequest: wordRequest.id } } }
+      if (ask.kind === 'improve' && ask.deck) {
+        queryClient.setQueryData<Deck>(deckKey(ask.deck), (shown) =>
+          shown?.card?.wordId === ask.wordId
+            ? {
+                ...shown,
+                card: {
+                  ...shown.card,
+                  wordRequest: wordRequest.id,
+                  leech: shown.card.leech && { wordRequest: wordRequest.id },
+                },
+              }
             : shown,
         )
       }
