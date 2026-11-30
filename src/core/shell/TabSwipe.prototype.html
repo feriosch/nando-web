@@ -1,0 +1,330 @@
+<title>Tab Swipe Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  PROTOTYPE, throw away. Not part of the app: nothing imports it.
+  Question: does swiping between the three tab screens (Home, Modules, Settings) feel right on the
+  iPhone, with the screen following the finger, and is it worth reworking the shell for?
+  Three variants, switched from the dark pill (or #strip, #drag, #flick in the URL):
+    Strip  option 2, native: a CSS scroll-snap strip; Safari does the tracking and the momentum.
+    Drag   option 2, hand-built: pointer tracking and our own easing, rubber band at the ends.
+    Flick  option 1: a swipe is caught on release, then a View Transition slides the way you swiped.
+-->
+<style>
+/* VOICE everyday: this is Nando itself, so its own Paper theme and iOS look
+   IDEA the real app shell, three tab screens over the tab bar
+   PICTURE the screens themselves, full size, with realistic sample content
+   COLOUR Paper: ground #f6f4ef, white surface, ink #1d1c1a, accent #8e4a49; Module cards in their own themes
+   TYPE the system font, 34px bold titles, 17px rows, 13px section headers
+   LAYOUT one phone screen: a pane per tab, the tab bar pinned below, the prototype pill above it */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#111110);--surface:light-dark(#fff,#1d1c1a);--ink:light-dark(#1d1c1a,#f2f0ea);--sub:light-dark(#6a665e,#a6a198);--line:light-dark(#e4e0d8,#33312c);--fill:light-dark(#eeebe4,#2b2925);--accent:light-dark(#8e4a49,#e3a09c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans",system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+#stage{position:fixed;inset:0}
+.strip{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:none;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.track{display:flex;height:100%;will-change:transform}
+.single{height:100%}
+.pane{flex:0 0 100%;width:100%;height:100%;overflow-y:auto;scroll-snap-align:start;scroll-snap-stop:always;background:var(--bg)}
+.gesture .pane{touch-action:pan-y}
+.pane{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.screen{max-width:560px;margin:0 auto;padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) calc(150px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.top{height:44px}
+h1{margin:0;font-size:34px;line-height:1.15;font-weight:700}
+.subtitle{margin:2px 0 0;color:var(--sub);font-size:15px}
+.head{padding-bottom:8px}
+.cards{display:flex;flex-direction:column;gap:12px;padding-top:8px}
+.card{border-radius:22px;padding:18px;background:var(--m-surface);color:var(--m-ink)}
+.card-h{display:flex;align-items:center;gap:8px;color:var(--m-sub);font-size:15px;font-weight:600}
+.card-h svg{width:22px;height:22px}
+.card-h .chev{margin-left:auto;width:18px;height:18px}
+.big{margin:14px 0 2px;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.small{color:var(--m-sub);font-size:15px}
+.bar{height:8px;border-radius:4px;background:var(--m-track);margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;width:65%;border-radius:4px;background:var(--m-bar)}
+.calories{--m-surface:light-dark(#4a3426,#3a2a20);--m-ink:#faf0e4;--m-sub:#dcc6af;--m-track:rgb(255 240 225/.18);--m-bar:#f2a775}
+.japanese{--m-surface:light-dark(#fcfaf5,#1c2030);--m-ink:light-dark(#1d2230,#eef0f6);--m-sub:light-dark(#5f6474,#a3a9ba);--m-accent:light-dark(#2f4b7c,#9db5e6);--m-fill:light-dark(#ebe5d8,#2a3044)}
+.money{--m-surface:light-dark(#fff,#19231d);--m-ink:light-dark(#1c2a22,#eaf2ec);--m-sub:light-dark(#5d6b62,#9fb0a5);--m-accent:light-dark(#1f7a4d,#6cc596);--m-fill:light-dark(#eae7da,#26332b);--m-track:light-dark(#eae7da,#26332b);--m-bar:var(--m-accent)}
+.travel{--m-surface:light-dark(#fff,#172427);--m-ink:light-dark(#1b2a33,#e7f1f2);--m-sub:light-dark(#5c6a73,#9db0b4);--m-accent:light-dark(#0b7a83,#5cc3c9);--m-fill:light-dark(#ece6dd,#22333a)}
+.career{--m-surface:light-dark(#fff,#1c2127);--m-ink:light-dark(#1d2226,#edf1f5);--m-sub:light-dark(#5e6670,#a2abb5);--m-accent:light-dark(#0a66c2,#6aa9e8);--m-fill:light-dark(#e8eef4,#283039)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chip{padding:4px 10px;border-radius:99px;background:var(--m-fill);color:var(--m-ink);font-size:13px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-top:8px}
+.tile{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;min-height:112px;padding:18px;border-radius:22px;background:var(--m-surface);border:0;text-align:left;transition:opacity .15s}
+.tile:active{opacity:.7}
+.tile .ic{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--m-fill);color:var(--m-accent);font-size:20px;font-weight:700}
+.tile .ic svg{width:24px;height:24px}
+.tile b{font-size:17px;color:var(--m-ink)}
+.calories.tile,.calories.tint{--m-sub:light-dark(#77604e,#c4ae98);--m-surface:light-dark(#fffaf3,#241c16);--m-ink:light-dark(#2e2219,#f6ece0);--m-fill:light-dark(#f1e5d5,#33281f);--m-accent:light-dark(#b4532a,#e8956a)}
+h2{margin:28px 16px 7px;font-size:13px;font-weight:400;text-transform:uppercase;letter-spacing:.02em;color:var(--sub);display:flex;align-items:center;gap:6px}
+h2 svg{width:18px;height:18px}
+.tint h2{color:var(--m-accent)}
+.list{background:var(--surface);border-radius:14px;overflow:hidden}
+.tint .list{background:var(--m-surface);box-shadow:inset 0 0 0 .5px var(--line)}
+.tint{color:var(--m-ink)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 16px}
+.row+.row{box-shadow:inset 0 .5px 0 var(--line)}
+.row span:last-child{color:var(--sub);white-space:nowrap}
+.tint .row span:last-child{color:var(--m-sub)}
+.row.link span{color:var(--accent)!important}
+.seg{display:flex;gap:2px;padding:2px;border-radius:9px;background:var(--fill);margin:8px 0;width:100%}
+.seg button{flex:1;min-height:32px;border:0;border-radius:7px;background:none;font-size:14px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--surface);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.version{margin:32px 0 8px;text-align:center;color:var(--sub);font-size:13px}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;border-top:.5px solid var(--line);background:color-mix(in srgb,var(--surface) 80%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);padding-bottom:env(safe-area-inset-bottom,0px);view-transition-name:tabs}
+#tabs button{flex:1;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 0 0;border:0;background:none;color:var(--sub);font-size:10px;font-weight:500}
+#tabs button.on{color:var(--accent)}
+#tabs svg{width:24px;height:24px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#proto{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;align-items:center;gap:2px;padding:4px;border-radius:99px;background:#111;color:#fff;box-shadow:0 4px 16px rgb(0 0 0/.3);view-transition-name:proto;white-space:nowrap}
+#proto button{width:40px;height:40px;border:0;border-radius:50%;background:none;color:#fff;font-size:22px}
+#proto button:active{background:#333}
+#proto .mid{display:flex;flex-direction:column;align-items:center;min-width:170px;padding:0 4px}
+#proto .name{font-size:14px;font-weight:600}
+#proto .out{font-size:12px;color:#bbb;font-variant-numeric:tabular-nums}
+@keyframes out-l{to{opacity:0;transform:translateX(-24px)}}
+@keyframes out-r{to{opacity:0;transform:translateX(24px)}}
+@keyframes in-r{from{opacity:0;transform:translateX(24px)}}
+@keyframes in-l{from{opacity:0;transform:translateX(-24px)}}
+::view-transition-old(root){animation:160ms ease-in both out-l}
+::view-transition-new(root){animation:220ms ease-out both in-r}
+html[data-dir=back]::view-transition-old(root){animation-name:out-r}
+html[data-dir=back]::view-transition-new(root){animation-name:in-l}
+::view-transition-old(tabs),::view-transition-new(tabs),::view-transition-old(proto),::view-transition-new(proto){animation:none}
+@media (prefers-reduced-motion:reduce){::view-transition-old(*),::view-transition-new(*){animation:none!important}*{transition-duration:0s!important}}
+</style>
+
+<div id="stage"></div>
+
+<nav id="tabs" aria-label="Tabs">
+  <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Home</button>
+  <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>Modules</button>
+  <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Settings</button>
+</nav>
+
+<div id="proto" role="group" aria-label="Prototype variant">
+  <button type="button" id="prev" aria-label="Previous variant">‹</button>
+  <div class="mid"><span class="name" id="vname"></span><span class="out" id="out" aria-live="polite"></span></div>
+  <button type="button" id="next" aria-label="Next variant">›</button>
+</div>
+
+<script>
+{
+const TABS = ['Home', 'Modules', 'Settings']
+const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'
+const icons = {
+  calories: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M9 7c0-1.2 1-1.6 1-2.8M14 7c0-1.2 1-1.6 1-2.8"/></svg>',
+  japanese: '<span lang="ja" aria-hidden="true">字</span>',
+  money: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg>',
+  travel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>',
+  career: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg>',
+}
+const head = (title, sub) => `<div class="top"></div><div class="head"><h1>${title}</h1>${sub ? `<p class="subtitle">${sub}</p>` : ''}</div>`
+const cardH = (m, title) => `<div class="card-h">${icons[m]}<span>${title}</span>${chev}</div>`
+
+const home = head('Home', 'Monday, 30 November') + `<div class="cards">
+  <article class="card calories">${cardH('calories', 'Calories')}<p class="big">1,240 kcal</p><span class="small">660 left of 1,900 today</span><div class="bar"><i></i></div></article>
+  <article class="card japanese">${cardH('japanese', 'Japanese')}<p class="big">18 Cards due</p><span class="small">About 6 minutes of review</span><div class="chips"><span class="chip">N3 · 11</span><span class="chip">N2 · 5</span><span class="chip">Basic · 2</span></div></article>
+  <article class="card money">${cardH('money', 'Money')}<p class="big">¥182,400</p><span class="small">Spent in November, ¥14,000 under October</span><div class="bar"><i style="width:72%"></i></div></article>
+  <article class="card travel">${cardH('travel', 'Travel')}<p class="big">Osaka</p><span class="small">12 to 15 December · fare ¥18,900, about usual</span></article>
+  <article class="card career">${cardH('career', 'Career')}<p class="big">2 replies waiting</p><span class="small">Oldest from Tuesday</span></article>
+</div>`
+
+const tile = (m, name) => `<button type="button" class="tile ${m}"><span class="ic">${icons[m]}</span><b>${name}</b></button>`
+const modules = head('Modules') + `<div class="grid">${tile('calories', 'Calories')}${tile('japanese', 'Japanese')}${tile('career', 'Career')}${tile('travel', 'Travel')}${tile('money', 'Money')}</div>`
+
+const rows = (pairs) => `<div class="list">${pairs.map(([a, b]) => `<div class="row"><span>${a}</span><span>${b}</span></div>`).join('')}</div>`
+const tint = (m, title, pairs) => `<section class="tint ${m}"><h2>${icons[m]}${title}</h2>${rows(pairs)}</section>`
+const settings = head('Settings') + `
+  <section><h2>Appearance</h2><div class="list"><div class="row"><div class="seg" id="appearance"><button type="button" aria-pressed="true" data-t="">System</button><button type="button" aria-pressed="false" data-t="light">Light</button><button type="button" aria-pressed="false" data-t="dark">Dark</button></div></div></div></section>
+  <section><h2>Account</h2><div class="list"><div class="row"><span>Signed in</span><span>Owner</span></div><div class="row link"><span>Sign out</span></div></div></section>
+  ${tint('calories', 'Calories', [['Daily Limit', '1,900 kcal'], ['Walks', 'From Health']])}
+  ${tint('japanese', 'Japanese', [['New Cards a day', '10'], ['Review order', 'Due first']])}
+  ${tint('career', 'Career', [['Recruiter emails', '3'], ['Gmail sync', 'Daily']])}
+  ${tint('travel', 'Travel', [['Home airport', 'HND'], ['Fare checks', 'Weekly']])}
+  ${tint('money', 'Money', [['Currency', 'JPY'], ['Month starts', 'The 25th']])}
+  <p class="version">Nando 0.1.0 · prototype with sample data</p>`
+
+const panes = [home, modules, settings].map((html, i) => `<section class="pane" aria-label="${TABS[i]}"><div class="screen">${html}</div></section>`).join('')
+const stage = document.getElementById('stage')
+const tabs = [...document.querySelectorAll('#tabs button')]
+const out = document.getElementById('out')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+let current = 0
+let active = null
+let theme = ''
+
+const highlight = (pos) => tabs.forEach((t, i) => t.classList.toggle('on', i === Math.round(pos)))
+const report = (text) => { out.textContent = text }
+const toTop = (pane) => pane.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+const showTheme = () => document.querySelectorAll('#appearance button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === theme)))
+
+// Option 2, native: Safari scrolls the strip and snaps it to a pane; we only read where it is.
+function strip() {
+  stage.innerHTML = `<div class="strip">${panes}</div>`
+  const s = stage.firstElementChild
+  const W = () => s.clientWidth
+  s.scrollLeft = current * W()
+  const onScroll = () => {
+    const p = s.scrollLeft / W()
+    highlight(p)
+    current = Math.round(p)
+    report(`${TABS[current]} · at ${p.toFixed(2)}`)
+  }
+  s.addEventListener('scroll', onScroll, { passive: true })
+  const ro = new ResizeObserver(() => { s.scrollLeft = current * W() })
+  ro.observe(s)
+  onScroll()
+  return {
+    go(i) { if (i === current) return toTop(s.children[i]); s.scrollTo({ left: i * W(), behavior: reduce ? 'auto' : 'smooth' }) },
+    destroy() { ro.disconnect() },
+  }
+}
+
+// Option 2, hand-built: the panes follow the finger; on release they ease to the nearest pane, or the
+// next one if the swipe went far or fast enough. Vertical scrolling stays Safari's (touch-action: pan-y).
+function drag() {
+  stage.innerHTML = `<div class="track">${panes}</div>`
+  const t = stage.firstElementChild
+  stage.classList.add('gesture')
+  let W = stage.clientWidth
+  let x = 0
+  const last = TABS.length - 1
+  const set = (to, ms) => {
+    x = to
+    t.style.transition = ms ? `transform ${ms}ms cubic-bezier(.22,1,.36,1)` : 'none'
+    t.style.transform = `translate3d(${to}px,0,0)`
+  }
+  const settle = (i, ms = 300) => {
+    current = i
+    set(-i * W, reduce ? 0 : ms)
+    highlight(i)
+  }
+  settle(current, 0)
+  report(`${TABS[current]} · settled`)
+  let start = null, dragged = false, samples = []
+  t.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId }
+    samples = [{ x: e.clientX, t: e.timeStamp }]
+    dragged = false
+  })
+  t.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return
+    const dx = e.clientX - start.x
+    if (!dragged) {
+      if (Math.abs(dx) < 6) return
+      if (Math.abs(e.clientY - start.y) > Math.abs(dx)) { start = null; return }
+      dragged = true
+      t.setPointerCapture(e.pointerId)
+    }
+    let to = -current * W + dx
+    const min = -last * W
+    if (to > 0) to *= 0.3
+    if (to < min) to = min + (to - min) * 0.3
+    set(to, 0)
+    samples.push({ x: e.clientX, t: e.timeStamp })
+    while (samples.length > 2 && e.timeStamp - samples[0].t > 100) samples.shift()
+    highlight(-to / W)
+    report(`${TABS[current]} · dragging ${Math.round(dx)}px`)
+  })
+  t.addEventListener('pointerup', (e) => {
+    if (!start || e.pointerId !== start.id) return
+    start = null
+    if (!dragged) return
+    const v = (e.clientX - samples[0].x) / Math.max(1, e.timeStamp - samples[0].t)
+    const moved = -x - current * W // positive when the finger went left, towards the next tab
+    let n = current
+    if ((moved > W * 0.4 || v < -0.35) && current < last) n++
+    else if ((moved < -W * 0.4 || v > 0.35) && current > 0) n--
+    const remaining = Math.abs(-n * W - x)
+    settle(n, Math.min(320, Math.max(180, remaining / Math.max(Math.abs(v), 1.2))))
+    report(`${TABS[n]} · flick ${v.toFixed(2)} px/ms`)
+  })
+  t.addEventListener('pointercancel', () => { if (start && dragged) settle(current); start = null })
+  t.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false } }, true)
+  const ro = new ResizeObserver(() => { W = stage.clientWidth; set(-current * W, 0) })
+  ro.observe(stage)
+  return {
+    go(i) { if (i === current) return toTop(t.children[i]); settle(i); report(`${TABS[i]} · settled`) },
+    destroy() { ro.disconnect(); stage.classList.remove('gesture') },
+  }
+}
+
+// Option 1: one pane on view; a sideways swipe is judged on release, then a View Transition slides the
+// way it went. Nothing moves under the finger.
+function flick() {
+  stage.innerHTML = `<div class="single">${panes}</div>`
+  const root = stage.firstElementChild
+  const list = [...root.children]
+  stage.classList.add('gesture')
+  const show = (i) => { list.forEach((p, j) => { p.hidden = j !== i }); highlight(i) }
+  show(current)
+  report(TABS[current])
+  const nav = (i) => {
+    if (i === current) return toTop(list[i])
+    document.documentElement.dataset.dir = i > current ? 'fwd' : 'back'
+    const run = () => { current = i; show(i) }
+    if (document.startViewTransition && !reduce) document.startViewTransition(run)
+    else run()
+  }
+  let start = null
+  root.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId } })
+  root.addEventListener('pointercancel', () => { start = null })
+  root.addEventListener('pointerup', (e) => {
+    if (!start || e.pointerId !== start.id) return
+    const dx = e.clientX - start.x, dy = e.clientY - start.y, v = dx / Math.max(1, e.timeStamp - start.t)
+    start = null
+    const sideways = Math.abs(dx) > Math.abs(dy) * 1.5
+    if (!sideways || (Math.abs(dx) < 50 && !(Math.abs(dx) > 20 && Math.abs(v) > 0.4))) return
+    const n = current + (dx < 0 ? 1 : -1)
+    if (n < 0 || n > TABS.length - 1) { report(`${TABS[current]} · no tab that way`); return }
+    nav(n)
+    report(`${TABS[n]} · swipe ${Math.round(dx)}px`)
+  })
+  return { go(i) { nav(i); report(TABS[i]) }, destroy() { stage.classList.remove('gesture') } }
+}
+
+const variants = [
+  { key: 'strip', name: 'Strip · native snap', mount: strip },
+  { key: 'drag', name: 'Drag · hand-built', mount: drag },
+  { key: 'flick', name: 'Flick · option 1', mount: flick },
+]
+
+function mount(key) {
+  const v = variants.find((x) => x.key === key) || variants[0]
+  if (active) active.destroy()
+  active = v.mount()
+  showTheme()
+  document.getElementById('vname').textContent = `${variants.indexOf(v) + 1}/3 ${v.name}`
+  if (location.hash !== `#${v.key}`) history.replaceState(null, '', `#${v.key}`)
+}
+const cycle = (step) => {
+  const i = Math.max(0, variants.findIndex((x) => `#${x.key}` === location.hash))
+  mount(variants[(i + step + variants.length) % variants.length].key)
+}
+
+// Appearance in Settings works, so dark can be checked without changing the phone's setting.
+stage.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('#appearance button')
+  if (!b) return
+  theme = b.dataset.t
+  if (theme) document.documentElement.dataset.theme = theme
+  else delete document.documentElement.dataset.theme
+  showTheme()
+})
+tabs.forEach((t, i) => t.addEventListener('click', () => active.go(i)))
+document.getElementById('prev').addEventListener('click', () => cycle(-1))
+document.getElementById('next').addEventListener('click', () => cycle(1))
+addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input,textarea,[contenteditable]')) return
+  if (e.key === 'ArrowLeft') cycle(-1)
+  if (e.key === 'ArrowRight') cycle(1)
+})
+addEventListener('hashchange', () => mount(location.hash.slice(1)))
+mount(location.hash.slice(1))
+}
+</script>
