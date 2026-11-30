@@ -33,7 +33,7 @@ import {
 } from './reviews'
 
 // The Review screen, at /japanese/review/:deck: the Deck's next Card, its front first; a tap turns it
-// over to its answer, and the Owner grades it with one of four buttons, each saying when the Card
+// over to its answer, and back again, and on its answer the Owner grades it with one of four buttons, each saying when the Card
 // would come back (ADR 0018). From the answer they can ask Claude to improve the Word for that
 // direction. Undo takes back the last grade.
 export function Review() {
@@ -62,7 +62,7 @@ function DeckReview({ deck }: { deck: DeckName }) {
   }
   useReloadAt(next.data?.nextAt ?? null, next.dataUpdatedAt, () => void next.refetch())
   const cardRef = useRef<HTMLDivElement>(null)
-  const flip = useFlip(cardRef, shown, flipped, () => setFlipped(true))
+  const flip = useFlip(cardRef, shown, flipped, setFlipped)
 
   const busy = grade.isPending || undo.isPending
   const sendGrade = (g: Grade) => {
@@ -101,10 +101,10 @@ function DeckReview({ deck }: { deck: DeckName }) {
       {next.isError && !next.data && <LoadProblem message="Couldn't load this Deck." retry={() => void next.refetch()} />}
       {next.data && !card && <Done deck={next.data} />}
       {card && (
-        // The Card is read out on its own; on its front, a button over the whole of it flips it.
+        // The Card is read out on its own; a button over the whole of it turns it over, either way.
         <div
           ref={cardRef}
-          className={`relative rounded-[22px] bg-surface px-5 pt-7 text-center ${flipped ? 'card-turn-in pb-7' : 'flex min-h-[45vh] flex-col justify-center pb-16'}`}
+          className={`relative rounded-[22px] bg-surface px-5 pt-7 text-center ${flipped ? 'pb-7' : 'flex min-h-[45vh] flex-col justify-center pb-16'}`}
         >
           {card.leech && (
             <p className="mt-0 mb-3">
@@ -115,15 +115,13 @@ function DeckReview({ deck }: { deck: DeckName }) {
             <Face card={card} flipped={flipped} />
           </section>
           {flipped && <AskToImprove key={card.id} card={card} asked={Boolean(card.wordRequest ?? card.leech?.wordRequest)} />}
-          {!flipped && (
-            <AriaButton
-              aria-label="Show answer"
-              onPress={flip}
-              className="absolute inset-0 flex w-full items-end justify-center rounded-[22px] border-0 bg-transparent pb-7 text-[13px] font-normal text-sub data-[pressed]:bg-ink/5"
-            >
-              <span aria-hidden>Tap to show the answer</span>
-            </AriaButton>
-          )}
+          <AriaButton
+            aria-label={flipped ? 'Show front' : 'Show answer'}
+            onPress={flip}
+            className="absolute inset-0 flex w-full items-end justify-center rounded-[22px] border-0 bg-transparent pb-7 text-[13px] font-normal text-sub data-[pressed]:bg-ink/5"
+          >
+            {!flipped && <span aria-hidden>Tap to show the answer</span>}
+          </AriaButton>
         </div>
       )}
       {(grade.isError || undo.isError) && (
@@ -142,13 +140,14 @@ function AskToImprove({ card, asked }: { card: Card; asked: boolean }) {
   const ask = useAskClaude()
   if (asked || ask.isSuccess) {
     return (
-      <p role="status" className="mt-5 mb-0 text-[15px] text-sub">
+      <p role="status" className="relative z-10 mt-5 mb-0 text-[15px] text-sub">
         Asked Claude
       </p>
     )
   }
   return (
-    <div className="mt-5 flex flex-col items-center gap-2">
+    // Over the button that turns the Card, so a tap here asks rather than turns.
+    <div className="relative z-10 mt-5 flex flex-col items-center gap-2">
       <Button
         variant="quiet"
         isDisabled={ask.isPending}
@@ -165,47 +164,62 @@ function AskToImprove({ card, asked }: { card: Card; asked: boolean }) {
   )
 }
 
-// How long each half of turning a Card over takes: its front turning away, then its answer turning
-// in (`card-turn-in` in src/index.css), 280ms in all.
+// How long each half of turning a Card over takes: the side shown turning edge-on, then the other
+// turning in from there, 280ms in all.
 const turnOutMs = 130
+const turnInMs = 150
 
-// Turns the Card in `ref` over: its front turns edge-on, then `show` shows its answer, which turns
-// in. Under Reduce Motion, or without Web Animations, the answer shows at once. Taps while it turns
-// do nothing more, and a Card that changes meanwhile (`shown`) stays on its front.
-function useFlip(ref: RefObject<HTMLElement | null>, shown: string, flipped: boolean, show: () => void) {
+// The turn's three positions: upright, and edge-on as it leaves and as the other side arrives.
+const upright = 'perspective(1200px) rotateY(0deg)'
+const edgeOn = 'perspective(1200px) rotateY(90deg)'
+const arriving = 'perspective(1200px) rotateY(-90deg)'
+
+// Turns the Card in `ref` over, either way: the side shown turns edge-on, then `setFlipped` shows the
+// other, which turns in. Under Reduce Motion, or without Web Animations, the other side shows at
+// once. Taps while it turns do nothing more, and a Card that changes meanwhile (`shown`) shows its
+// front, upright.
+function useFlip(ref: RefObject<HTMLElement | null>, shown: string, flipped: boolean, setFlipped: (flipped: boolean) => void) {
   const turn = useRef<{ shown: string; animation: Animation } | null>(null)
   const current = useRef(shown)
   useLayoutEffect(() => {
     current.current = shown
-    // Another Card came while the front turned: it shows its own front, upright.
     if (turn.current && turn.current.shown !== shown) {
       turn.current.animation.cancel?.()
       turn.current = null
     }
   }, [shown])
-  // The front's turn holds it edge-on until the answer is on screen, which then turns in from there.
+  // The side turned edge-on stays so until the other is on screen, which then turns in from there.
   useLayoutEffect(() => {
-    if (!flipped) return
-    turn.current?.animation.cancel?.()
+    const turned = turn.current
+    if (!turned) return
     turn.current = null
+    turned.animation.cancel?.()
+    ref.current?.animate([{ transform: arriving }, { transform: upright }], {
+      duration: turnInMs,
+      easing: 'ease-out',
+    })
+    // `ref` never changes; the side shown does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flipped])
   return () => {
     const element = ref.current
     if (turn.current?.shown === shown) return
+    const to = !flipped
     if (!element || typeof element.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      show()
+      setFlipped(to)
       return
     }
-    const animation = element.animate(
-      [{ transform: 'perspective(1200px) rotateY(0deg)' }, { transform: 'perspective(1200px) rotateY(90deg)' }],
-      { duration: turnOutMs, easing: 'ease-in', fill: 'forwards' },
-    )
+    const animation = element.animate([{ transform: upright }, { transform: edgeOn }], {
+      duration: turnOutMs,
+      easing: 'ease-in',
+      fill: 'forwards',
+    })
     turn.current = { shown, animation }
     void animation.finished
       .catch(() => {})
       .then(() => {
         // Unless another Card came meanwhile, which the effect above set upright.
-        if (current.current === shown) show()
+        if (current.current === shown) setFlipped(to)
       })
   }
 }

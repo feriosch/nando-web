@@ -582,6 +582,62 @@ describe('Flipping a Card', () => {
 
     expect(await screen.findByRole('button', { name: 'Good, 10m' })).toBeInTheDocument()
     expect(cardText()).toContain('aún más')
+    // Its answer turns in from edge-on.
+    expect(animate).toHaveBeenCalledTimes(2)
+  })
+
+  it('turns back to the front and over again, with the grades on the answer only', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    expect(screen.getByRole('button', { name: 'Good, 10m' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show front' }))
+
+    expect(cardText()).toBe('一層')
+    expect(screen.queryByRole('group', { name: 'Grade' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show front' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+
+    expect(cardText()).toContain('aún más')
+    expect(screen.getByRole('button', { name: 'Good, 10m' })).toBeInTheDocument()
+  })
+
+  it('turns back with the same flip', async () => {
+    const user = userEvent.setup()
+    const { animate, finish } = stubAnimations()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck(ichisou)),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+    finish[0]()
+    await screen.findByRole('button', { name: 'Show front' })
+
+    await user.click(screen.getByRole('button', { name: 'Show front' }))
+
+    expect(animate).toHaveBeenCalledTimes(3)
+    expect(cardText()).toContain('aún más')
+    finish[2]()
+    await waitFor(() => expect(cardText()).toBe('一層'))
+    expect(animate).toHaveBeenCalledTimes(4)
+  })
+
+  it('stays on the answer while Claude is asked from it', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, leech: null, wordRequest: null })),
+      'POST /api/japanese/word-requests': { status: 201, body: { id: 'r9', text: '一層', kind: 'improve', group: null, wordId: 'w1', state: 'pending', attempts: 0, answer: null, summary: null, suggestions: [], question: null, choices: [], decks: ['recognition'] } },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    await user.click(screen.getByRole('button', { name: 'Ask Claude to improve' }))
+
+    expect(await screen.findByText('Asked Claude')).toBeInTheDocument()
+    expect(cardText()).toContain('aún más')
+    expect(screen.getByRole('button', { name: 'Good, 10m' })).toBeInTheDocument()
   })
 
   it('shows the answer at once under Reduce Motion', async () => {
