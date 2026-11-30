@@ -378,6 +378,50 @@ describe('Each Day keeps its place', () => {
     expect(await dayScrolled(7)).toBe(300)
   })
 
+  it("gives no Day another Day's place when going back after midnight", async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-11-08T20:00:00Z'))
+    const user = userEvent.setup()
+    renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-10' }), ...mealsServer([onigiri]) })
+    await scrollDay(7, 300)
+    await user.click(screen.getByRole('link', { name: 'Meals' }))
+    await screen.findByRole('heading', { level: 1, name: 'Meals' })
+
+    // Tuesday 10 November, 00:00 in Tokyo: the Editable Window moves on a Day.
+    vi.setSystemTime(new Date('2026-11-09T15:00:00Z'))
+    vi.advanceTimersByTime(60_000)
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Today' }))
+
+    expect(await screen.findByText('Tuesday, 10 November')).toBeInTheDocument()
+    // The new Today wasn't scrolled; the old one is now the Day before it.
+    expect(await dayScrolled(7)).toBe(0)
+  })
+
+  it('keeps the Main Tab Screens\' places through many swipes between Days', async () => {
+    const user = userEvent.setup()
+    const { router } = renderCalories('/', {
+      ...caloriesServer({ day: '2026-11-09' }),
+      ...caloriesServer({ day: '2026-11-08' }),
+      'GET /api/calories/home-card': {
+        status: 200,
+        body: { day: '2026-11-09', consumedCalories: null, dailyLimit: 2000, remaining: null, overLimit: null, steps: null, burnedCalories: null },
+      },
+    })
+    const home = (await screen.findByRole('heading', { level: 1, name: 'Home' })).closest('main > div > div') as HTMLElement
+    act(() => {
+      home.scrollTop = 500
+      home.dispatchEvent(new Event('scroll'))
+    })
+    await user.click(within(await caloriesCard()).getByRole('link', { name: 'Today' }))
+
+    // More swipes than the places the strips keep, each replacing the history entry.
+    for (let swipe = 0; swipe < 60; swipe++) await swipeDays(swipe % 2 === 0 ? 6 : 7)
+    await act(() => router.navigate(-1))
+
+    const back = (await screen.findByRole('heading', { level: 1, name: 'Home' })).closest('main > div > div') as HTMLElement
+    expect(back.scrollTop).toBe(500)
+  })
+
   it('opens on Today at its top from the Calories Home Card', async () => {
     const user = userEvent.setup()
     renderCalories('/calories', {
@@ -517,7 +561,6 @@ describe('Meals', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Thu 5 Nov' })).toBeInTheDocument()
     expect(router.state.location.search).toBe('?day=2026-11-05')
   })
-
 })
 
 describe('When something fails', () => {

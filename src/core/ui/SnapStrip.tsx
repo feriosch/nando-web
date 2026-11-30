@@ -17,7 +17,8 @@ import { PlacesContext } from './places'
 // - `onTop` is handed how to scroll the screen on view to its top, for a tap on its own tab.
 // - With `keepsPlaces`, the strip keeps where each screen is scrolled by history entry, in the
 //   PlacesContext the shell provides: going back to it returns each where it was; arriving afresh,
-//   all are at their tops.
+//   all are at their tops. A string names which screens the strip shows (such as the Days of one
+//   Editable Window), so places kept while it showed others aren't given to these.
 export function SnapStrip({
   screens,
   at,
@@ -35,15 +36,17 @@ export function SnapStrip({
   onSettle: (index: number) => void
   onNearest?: (index: number) => void
   onTop?: (scroll: (() => void) | null) => void
-  keepsPlaces?: boolean
+  keepsPlaces?: boolean | string
   reach?: number
   label?: string
   className?: string
   paneClassName?: string
 }) {
-  const { key } = useLocation()
+  const { key: entry } = useLocation()
+  // Where the strip keeps its places: its history entry, and the screens it shows when it names them.
+  const key = typeof keepsPlaces === 'string' ? `${entry} ${keepsPlaces}` : entry
   const shared = useContext(PlacesContext)
-  const places = keepsPlaces ? shared : undefined
+  const places = keepsPlaces !== false ? shared : undefined
   const strip = useRef<HTMLDivElement>(null)
   const panes = useRef<(HTMLDivElement | null)[]>([])
   const contents = useRef<(HTMLDivElement | null)[]>([])
@@ -100,8 +103,12 @@ export function SnapStrip({
       unlisten.forEach((stop) => stop())
     }
   }, [places])
+  const keptAt = useRef<string | null>(null)
   useEffect(() => {
     if (!places || !tops.current) return
+    // A swipe that replaced the history entry the strip was kept under leaves nothing to go back to.
+    if (keptAt.current !== null && keptAt.current !== key && navigationType === 'REPLACE') places.delete(keptAt.current)
+    keptAt.current = key
     places.delete(key)
     places.set(key, tops.current)
     // Every swipe and tap makes a history entry: only the latest are kept, oldest let go first.
@@ -109,7 +116,7 @@ export function SnapStrip({
       if (places.size <= keptPlaces) break
       places.delete(old)
     }
-  }, [key, places])
+  }, [key, navigationType, places])
 
   // The screens within reach, once the one on view has appeared, and those the strip comes near.
   const [ready, setReady] = useState(false)

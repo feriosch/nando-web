@@ -55,7 +55,8 @@ export function Day() {
           at={Math.max(at, 0)}
           onSettle={(index) => go(days[index])}
           onNearest={at >= 0 ? setNearest : undefined}
-          keepsPlaces
+          // Kept for these Days only: across midnight, the strip's places are a Day off.
+          keepsPlaces={at >= 0 ? days[0] : day}
           className="-mx-4 mt-2 min-h-0 flex-1"
           paneClassName="px-4 pb-[calc(76px+env(safe-area-inset-bottom))]"
         />
