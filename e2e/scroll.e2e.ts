@@ -128,10 +128,19 @@ test('opens a tab at its top', async ({ page }) => {
   await page.goto('/calories')
   await expect(page.getByText('Onigiri 16')).toBeAttached()
   const tabs = page.getByRole('navigation', { name: 'Tabs' })
-  await tabs.getByRole('link', { name: 'Settings' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   expect(await scrollY(page)).toBeGreaterThan(300)
+
+  await tabs.getByRole('link', { name: 'Settings' }).click()
+  const settings = page.getByRole('heading', { level: 1, name: 'Settings' })
+  await expect(settings).toBeInViewport()
+  // Settings, a Main Tab Screen, scrolls on its own in the strip (ADR 0019), down to its end.
+  const settingsScrolled = await settings.evaluate((heading) => {
+    const screen = heading.closest('main > div > div') as HTMLElement
+    screen.scrollTo(0, screen.scrollHeight)
+    return screen.scrollTop
+  })
+  expect(settingsScrolled).toBeGreaterThan(300)
 
   await tabs.getByRole('link', { name: 'Modules' }).click()
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
-import { useLoadedSinceMount } from '../api/loaded'
+import { useLoadedSinceOnView } from '../api/loaded'
 import { useApi } from '../services'
 import { LoadProblem } from '../shell/LoadProblem'
 import { AppearanceControl } from '../appearance/AppearanceControl'
@@ -21,14 +21,14 @@ export function CoreSettingsSection() {
   const api = useApi()
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<CoreSettings>('/api/settings') })
   // The form starts from the saved settings and Save sends all of them back, so it waits for ones
-  // loaded since the section opened: a cached copy could undo a change made on another device.
-  const loaded = useLoadedSinceMount(settings)
+  // loaded since the section came on view: a cached copy could undo a change made on another device.
+  const { loaded, visit } = useLoadedSinceOnView(settings)
   // Once the form is up, a failed reload says so above it but leaves what the Owner typed.
   return (
     <>
       <AppearanceControl />
       {settings.isError && <LoadProblem message="Couldn't load the settings." retry={() => settings.refetch()} />}
-      {loaded && settings.data && <SettingsForm saved={settings.data} />}
+      {loaded && settings.data && <SettingsForm key={visit} saved={settings.data} />}
     </>
   )
 }
