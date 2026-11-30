@@ -14,7 +14,7 @@ Single-context, shared with the server: the canonical `GLOSSARY.md` and `docs/ad
 
 ## Device
 
-Nando's main phone is the **iPhone 17** (402×874 pt, @3x), running Nando as a Home Screen PWA. Design and check every screen at that size. The `pr-media` skill (`.claude/skills/pr-media/`) captures screens on it for PRs.
+Nando's main phone is the **iPhone 17** (402×874 pt, @3x), on **iOS 27**, running Nando as a Home Screen PWA. Give iPhone steps (Safari, Settings, Home Screen) for iOS 27. Design and check every screen at that size. The `pr-media` skill (`.claude/skills/pr-media/`) captures screens on it for PRs.
 
 ## Design
 
