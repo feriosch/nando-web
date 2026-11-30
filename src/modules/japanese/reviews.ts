@@ -48,6 +48,8 @@ export type CardSide = {
   translation: string | null
   notes: string | null
   related: Related[]
+  // The Word's JLPT level, such as "N2", on the back only.
+  level: string | null
 }
 
 export type Card = {
