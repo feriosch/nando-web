@@ -187,6 +187,19 @@ describe('Core shell', () => {
     expect(within(tabs).getByRole('link', { name: 'Modules' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('waits for the strip to rest on a screen before replacing the address', async () => {
+    const router = renderShell(registry, '/')
+    const strip = await drawnStrip()
+
+    // The strip stopped between Home and Modules, the Owner's finger still on it.
+    act(() => {
+      strip.scrollLeft = 0.6 * 402
+      strip.dispatchEvent(new Event('scrollend'))
+    })
+
+    expect(router.state.location.pathname).toBe('/')
+  })
+
   it('keeps the Module screen the Modules tab returns to when a swipe crosses the Modules screen', async () => {
     const user = userEvent.setup()
     const router = renderShell(withModules('Calories'), '/calories')

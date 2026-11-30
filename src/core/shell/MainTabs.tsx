@@ -64,7 +64,10 @@ export function MainTabs({ screens }: { screens: ReactNode[] }) {
     const settle = () => {
       tapped.current = null
       const width = element.clientWidth
-      const settled = width ? Math.round(element.scrollLeft / width) : at
+      if (!width) return
+      const settled = Math.round(element.scrollLeft / width)
+      // Only once the strip rests on a screen: a finger held still mid-swipe hasn't settled.
+      if (Math.abs(element.scrollLeft - settled * width) > 1) return
       if (settled !== at) navigate(mainTabPaths[settled], { replace: true, state: swipedState })
     }
     // Where the browser doesn't say when a scroll has ended, it has once the strip stops moving.
