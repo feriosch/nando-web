@@ -308,7 +308,8 @@ function Face({ card, flipped }: { card: Card; flipped: boolean }) {
   )
 }
 
-// One side's fields, centred and large, as the Benkyo cards laid them out.
+// One side's fields, centred and large, as the Benkyo cards laid them out, with the Word's JLPT
+// level on the back.
 function Side({ side }: { side: CardSide }) {
   const tags = [...side.flags, ...side.usage]
   return (
@@ -333,14 +334,25 @@ function Side({ side }: { side: CardSide }) {
           {side.type}
         </p>
       )}
-      {tags.length > 0 && (
-        <ul aria-label="Word Tags" className="m-0 flex list-none flex-wrap justify-center gap-1.5 p-0">
-          {tags.map((tag) => (
-            <li key={tag}>
-              <Chip>{words(tag)}</Chip>
-            </li>
-          ))}
-        </ul>
+      {(side.level || tags.length > 0) && (
+        // The Word's JLPT level, as Search names its Group, then its Word Tags.
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {side.level && (
+            // In a line of its own, as each Word Tag is in its <li>, so they line up.
+            <p className="m-0">
+              <Chip tone={levelTones[side.level] ?? 'accent'}>JLPT {side.level}</Chip>
+            </p>
+          )}
+          {tags.length > 0 && (
+            <ul aria-label="Word Tags" className="m-0 flex list-none flex-wrap justify-center gap-1.5 p-0">
+              {tags.map((tag) => (
+                <li key={tag}>
+                  <Chip>{words(tag)}</Chip>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {side.sentence && (
         <div className="mt-3 w-full rounded-[14px] bg-fill px-4 py-3 text-left">

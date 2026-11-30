@@ -17,6 +17,7 @@ type Side = {
   translation: string | null
   notes: string | null
   related: Related[]
+  level?: string | null
 }
 type Card = {
   id: string
@@ -55,6 +56,7 @@ const ichisouBack: Side = {
   translation: 'La lluvia se hizo aún más fuerte.',
   notes: 'Más formal que もっと.',
   related: [{ kind: 'synonym', word: '一段と', level: 'N2', nuanceTags: ['casual'], note: 'más coloquial' }],
+  level: 'N2',
 }
 
 const grades: Card['grades'] = {
@@ -364,6 +366,21 @@ describe('Review', () => {
     await user.click(within(review).getByRole('link', { name: /Recognition/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Recognition' })).toBeInTheDocument()
+  })
+})
+
+describe("A Card's JLPT level", () => {
+  it('shows on the answer only', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/production', {
+      'GET /api/japanese/decks/production/next': ok(deck({ ...ichisouProduction, back: { ...ichisouBack, level: 'N1' } })),
+    })
+
+    await screen.findByRole('button', { name: 'Show answer' })
+    expect(screen.queryByText('JLPT N1')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+
+    expect(within(screen.getByRole('region', { name: 'Card' })).getByText('JLPT N1')).toBeInTheDocument()
   })
 })
 
