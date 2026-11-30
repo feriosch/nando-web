@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { DayView, Entry } from '../src/modules/calories/calories'
 import { settings } from './draw'
+import { swipe } from './touch'
 
 // The Calories Day view's Days of the Editable Window, side by side in one strip (ADR 0020), swiped
 // with a finger in a real browser. Today is Monday 9 November in Tokyo.
@@ -46,20 +47,6 @@ async function open(page: Page) {
   await page.goto('/calories')
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
   await expect(page.getByText('Onigiri 1 on 2026-11-09')).toBeVisible()
-}
-
-// A finger put down at (x, y), dragged by (dx, dy) over a few frames and lifted, as touch events:
-// Chromium scrolls as on a phone.
-async function swipe(page: Page, { x, y, dx, dy }: { x: number; y: number; dx: number; dy: number }) {
-  const cdp = await page.context().newCDPSession(page)
-  const at = (step: number) => [{ x: x + (dx * step) / 12, y: y + (dy * step) / 12, id: 1 }]
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
-  for (let step = 1; step <= 12; step++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) })
-    await page.waitForTimeout(16)
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await cdp.detach()
 }
 
 test('swipes back from today to yesterday, replacing the address', async ({ page }) => {

@@ -42,7 +42,7 @@ export function Day() {
         leading={<HeaderLink to="history">History</HeaderLink>}
         actions={<HeaderLink to="meals">Meals</HeaderLink>}
       />
-      {day && today && <DayPicker day={day} highlighted={highlighted} days={days} pick={go} />}
+      {day && today && <DayPicker day={day} today={today} highlighted={highlighted} days={days} pick={go} />}
       {/* No Day yet without the settings, which say what today is: the Days say so once there is one. */}
       {!day && settings.isError && <LoadProblem message="Couldn't load the Day." retry={() => settings.refetch()} />}
       {day && (
@@ -50,7 +50,7 @@ export function Day() {
           // A new Editable Window at midnight: the strip starts afresh on it.
           key={at >= 0 ? days[0] : day}
           label="Days"
-          screens={at >= 0 ? days.map((shown) => <DayContent key={shown} day={shown} />) : [<DayContent key={day} day={day} />]}
+          screens={at >= 0 ? days.map((shown) => <DayContent key={shown} day={shown} today={today} settings={settings} />) : [<DayContent key={day} day={day} today={today} settings={settings} />]}
           at={Math.max(at, 0)}
           onSettle={(index) => go(days[index])}
           onNearest={at >= 0 ? setNearest : undefined}
@@ -67,10 +67,10 @@ function editableWindow(today: string): string[] {
   return Array.from({ length: 8 }, (_, i) => addDays(today, i - 7))
 }
 
-// One Day in the strip: its board, Entries and Activity, loaded on their own.
-function DayContent({ day }: { day: string }) {
+// One Day in the strip: its board, Entries and Activity, loaded on their own. `today` and `settings`
+// come from the Day view's own useToday, rather than a clock per Day.
+function DayContent({ day, today, settings }: { day: string } & ReturnType<typeof useToday>) {
   const api = useApi()
-  const { today, settings } = useToday()
   const view = useQuery({
     queryKey: ['calories', 'day', day],
     queryFn: () => api.get<DayView>(`/api/calories/days/${day}`),
@@ -112,7 +112,19 @@ function titleOf(day: string, today: string | undefined): { title: string; subti
 // A chip per Day of the Editable Window, oldest on the left. The chip `highlighted` is the Day the
 // strip is nearest, mid-swipe too; once a Day is landed on, the row scrolls its chip to the middle.
 // The row scrolls on its own: a swipe on it never changes the Day. Older Days are opened from History.
-function DayPicker({ day, highlighted, days, pick }: { day: string; highlighted?: string; days: string[]; pick: (day: string) => void }) {
+function DayPicker({
+  day,
+  today,
+  highlighted,
+  days,
+  pick,
+}: {
+  day: string
+  today: string
+  highlighted?: string
+  days: string[]
+  pick: (day: string) => void
+}) {
   const row = useRef<HTMLDivElement>(null)
   const placed = useRef(false)
 
@@ -126,7 +138,8 @@ function DayPicker({ day, highlighted, days, pick }: { day: string; highlighted?
     placed.current = true
     if (smooth) container.scrollTo({ left, behavior: 'smooth' })
     else container.scrollLeft = left
-  }, [day, days])
+    // `days` follows `today`: a new array each render, which mustn't re-centre the row.
+  }, [day, today])
 
   return (
     <div

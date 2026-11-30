@@ -264,6 +264,18 @@ describe('Swiping between Days, the Day picker', () => {
     expect(router.state.location.search).toBe('')
   })
 
+  it('leaves the chips where the Owner scrolled them until a Day is landed on', async () => {
+    renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-08' }) })
+    await dayStrip()
+    const chips = screen.getByRole('group', { name: 'Day' })
+    chips.scrollLeft = 120
+
+    // The Day view redraws as the highlight moves mid-swipe.
+    await swipeDays(6.4, { settle: false })
+
+    expect(chips.scrollLeft).toBe(120)
+  })
+
   it("waits for the strip to rest on a Day before going to it", async () => {
     const { router } = renderCalories('/calories', { ...caloriesServer({ day: '2026-11-09' }), ...caloriesServer({ day: '2026-11-08' }) })
 
