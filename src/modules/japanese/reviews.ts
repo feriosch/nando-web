@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApi } from '../../core/services'
+import type { Register } from './japanese'
 
 // Reviews: the Owner reviewing their Cards in a Deck, as nando-server's internal/japanese/API.md
 // documents them (ADR 0018).
@@ -50,6 +51,9 @@ export type CardSide = {
   related: Related[]
   // The Word's JLPT level, such as "N2", on the back only.
   level: string | null
+  // The Word's Register, on the backs and the Production front; null on the Recognition front and
+  // while the Word is Unrated.
+  register: Register | null
 }
 
 export type Card = {

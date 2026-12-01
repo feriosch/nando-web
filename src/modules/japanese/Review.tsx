@@ -14,6 +14,7 @@ import { GroupedList, SectionHeader, rowLinkClasses } from '../../core/ui/List'
 import { lucideProps } from '../../core/ui/icons'
 import { ChevronRight } from 'lucide-react'
 import { Chip, type ChipTone } from './chips'
+import { RegisterScales } from './register'
 import { words } from './japanese'
 import { askProblem, useAskClaude } from './wordRequests'
 import {
@@ -321,6 +322,7 @@ function Face({ card, flipped }: { card: Card; flipped: boolean }) {
     flags: front.flags.length > 0 ? [] : back.flags,
     usage: front.usage.length > 0 ? [] : back.usage,
     notes: front.notes ? null : back.notes,
+    register: front.register ? null : back.register,
   }
   return (
     <>
@@ -378,6 +380,7 @@ function Side({ side }: { side: CardSide }) {
           )}
         </div>
       )}
+      <RegisterScales register={side.register} className="mt-1" />
       {side.sentence && (
         <div className="mt-3 w-full rounded-[14px] bg-fill px-4 py-3 text-left">
           <p lang="ja" className="my-0 text-[18px]">

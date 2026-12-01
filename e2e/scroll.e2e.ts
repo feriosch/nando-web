@@ -17,6 +17,7 @@ function longWord(row: WordRow, other: WordRow): Word {
     type: { noun: 1 },
     group: { key: row.group, name: row.group, imageUrl: null },
     tags: [],
+    register: null,
     notes: null,
     sentences: Array.from({ length: 14 }, (_, i) => ({ sentence: `${row.word}の例文、その${i + 1}。`, translation: `Ejemplo ${i + 1}.` })),
     wordLinks: [{ kind: 'synonym', note: null, nuanceTags: [], word: other }],

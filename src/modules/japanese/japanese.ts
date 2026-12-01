@@ -71,12 +71,18 @@ export type WordLink = { kind: WordLinkKind; note: string | null; nuanceTags: st
 // A Hint: an everyday word that isn't stored as a Word. It can't be opened.
 export type Hint = { text: string; note: string | null }
 
+// A Word's Register: its Medium, from -2 very spoken to 2 very written, and its Formality, from -2
+// very casual to 2 very formal, each in whole steps with 0 neutral.
+export type Register = { medium: number; formality: number }
+
 // What GET /api/japanese/words/{id} answers.
 export type Word = Omit<WordRow, 'group'> & {
   // Each part of speech, by key, with 1, or 4 for its と form, or 5 for its 的 form.
   type: Record<string, number | boolean>
   group: { key: string; name: string; imageUrl: string | null }
   tags: string[]
+  // null while the Word is Unrated.
+  register: Register | null
   notes: string | null
   sentences: { sentence: string; translation: string }[]
   wordLinks: WordLink[]
