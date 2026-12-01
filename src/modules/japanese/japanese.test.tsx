@@ -182,6 +182,7 @@ type WordPage = Omit<WordRow, 'group'> & {
   type: Record<string, number>
   group: { key: string; name: string; imageUrl: string | null }
   tags: string[]
+  register?: { medium: number; formality: number } | null
   notes: string | null
   sentences: { sentence: string; translation: string }[]
   wordLinks: { kind: 'synonym' | 'antonym' | 'related'; note: string | null; nuanceTags: string[]; word: WordRow }[]
@@ -350,6 +351,48 @@ const umi: KanjiRow = { id: 'k4', kanji: '海', spanish: 'mar' }
 const mai: KanjiRow = { id: 'k5', kanji: '毎', spanish: 'cada' }
 const umiWord: WordRow = { id: 'w7', word: '海', hiragana: 'うみ', spanish: 'mar, océano', group: 'basic' }
 const kaigai: WordRow = { id: 'w8', word: '海外', hiragana: 'かいがい', spanish: 'extranjero', group: 'jlpt_n3' }
+
+// Each Register scale on screen, as VoiceOver reads it: its name and the step it is at.
+function registerScales() {
+  return screen.queryAllByRole('meter').map((meter) => `${meter.getAttribute('aria-label')}: ${meter.getAttribute('aria-valuetext')}`)
+}
+
+describe("A Word's Register", () => {
+  it('shows how spoken or written, and how casual or formal, the Word is', async () => {
+    renderJapanese('/japanese/words/w3', {
+      'GET /api/japanese/words/w3': { status: 200, body: { ...kitai, register: { medium: 2, formality: -1 } } },
+    })
+
+    await screen.findByRole('heading', { level: 1, name: '期待' })
+
+    expect(registerScales()).toEqual(['Spoken to written: very written', 'Casual to formal: casual'])
+    const medium = screen.getByRole('meter', { name: 'Spoken to written' })
+    expect(medium).toHaveAttribute('aria-valuenow', '2')
+    expect(medium).toHaveAttribute('aria-valuemin', '-2')
+    expect(medium).toHaveAttribute('aria-valuemax', '2')
+    expect(within(medium).getByText('Spoken')).toBeInTheDocument()
+    expect(within(medium).getByText('Written')).toBeInTheDocument()
+  })
+
+  it('names a neutral step as neutral', async () => {
+    renderJapanese('/japanese/words/w3', {
+      'GET /api/japanese/words/w3': { status: 200, body: { ...kitai, register: { medium: 0, formality: 1 } } },
+    })
+
+    await screen.findByRole('heading', { level: 1, name: '期待' })
+
+    expect(registerScales()).toEqual(['Spoken to written: neutral', 'Casual to formal: formal'])
+  })
+
+  it('shows nothing for an Unrated Word', async () => {
+    renderJapanese('/japanese/words/w3', { 'GET /api/japanese/words/w3': { status: 200, body: { ...kitai, register: null } } })
+
+    await screen.findByRole('heading', { level: 1, name: '期待' })
+
+    expect(registerScales()).toEqual([])
+    expect(screen.queryByText('Spoken')).not.toBeInTheDocument()
+  })
+})
 
 describe('Kanji page', () => {
   it('shows the Kanji, its Components, stored and irregular, and the Words spelled with it', async () => {

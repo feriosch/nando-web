@@ -18,6 +18,7 @@ type Side = {
   notes: string | null
   related: Related[]
   level?: string | null
+  register?: { medium: number; formality: number } | null
 }
 type Card = {
   id: string
@@ -395,6 +396,53 @@ describe("A Card's JLPT level", () => {
     expect(card.getByText('JLPT N1')).toBeInTheDocument()
     expect(card.queryByText('jlpt n1')).not.toBeInTheDocument()
     expect(card.getByText('common')).toBeInTheDocument()
+  })
+})
+
+describe("A Card's Register", () => {
+  const register = { medium: 1, formality: 2 }
+  const scales = () =>
+    within(screen.getByRole('region', { name: 'Card' }))
+      .queryAllByRole('meter')
+      .map((meter) => `${meter.getAttribute('aria-label')}: ${meter.getAttribute('aria-valuetext')}`)
+
+  it('shows on the answer of a Recognition Card, not its front', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, back: { ...ichisouBack, register } })),
+    })
+
+    await screen.findByRole('button', { name: 'Show answer' })
+    expect(scales()).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+
+    expect(scales()).toEqual(['Spoken to written: written', 'Casual to formal: very formal'])
+  })
+
+  it('shows on the front of a Production Card, and once on its answer', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/production', {
+      'GET /api/japanese/decks/production/next': ok(
+        deck({ ...ichisouProduction, front: { ...ichisouProduction.front, register }, back: { ...ichisouBack, register } }),
+      ),
+    })
+
+    await screen.findByRole('button', { name: 'Show answer' })
+    expect(scales()).toEqual(['Spoken to written: written', 'Casual to formal: very formal'])
+    await user.click(screen.getByRole('button', { name: 'Show answer' }))
+
+    expect(scales()).toEqual(['Spoken to written: written', 'Casual to formal: very formal'])
+  })
+
+  it('shows nothing for an Unrated Word', async () => {
+    const user = userEvent.setup()
+    renderReview('/japanese/review/recognition', {
+      'GET /api/japanese/decks/recognition/next': ok(deck({ ...ichisou, back: { ...ichisouBack, register: null } })),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Show answer' }))
+
+    expect(scales()).toEqual([])
   })
 })
 

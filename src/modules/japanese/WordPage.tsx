@@ -8,6 +8,7 @@ import { lucideProps } from '../../core/ui/icons'
 import { ScreenHeader } from '../../core/ui/ScreenHeader'
 import { ImproveWithClaude } from './withClaude'
 import { Chip, Chips } from './chips'
+import { RegisterScales } from './register'
 import { typeOf, words, type Hint, type Word, type WordLink, type WordLinkKind } from './japanese'
 import { GroupedList, ListRow, rowLinkClasses } from '../../core/ui/List'
 import { KanjiRowLink, WordLines } from './rows'
@@ -59,6 +60,7 @@ export function WordPage() {
           ))}
         </Chips>
       )}
+      <RegisterScales register={w.register} className="mt-3 mb-4" />
       <GroupedList>
         {type !== '' && (
           <ListRow>
