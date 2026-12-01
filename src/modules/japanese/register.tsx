@@ -27,7 +27,8 @@ export function RegisterScales({ register, className = '' }: { register: Registe
   return (
     <div className={`flex w-full max-w-[340px] flex-col gap-2 ${className}`}>
       {scales.map(({ key, name, ends, steps: stepNames }) => {
-        const value = register[key]
+        // A whole step from -2 to 2, so a value off the scale still fills a step and has a name.
+        const value = Math.max(-2, Math.min(2, Math.round(register[key])))
         return (
           <div
             key={key}
