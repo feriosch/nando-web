@@ -14,6 +14,7 @@ const homeCards: Record<string, unknown> = {
   '/api/money/card': { month: '2026-11', spending: { total: 182400, average3: 196400, essential: 121000, optional: 52000, unmarked: 9400 }, netWorth: { total: 4820000, previous: 4710000 }, unconfirmed: 2 },
   '/api/career/home-card': { looking: false, waiting: 0, top: [] },
   '/api/travel/cards': { cards: [] },
+  '/api/music/home-card': { suggested: 4, learning: 2, karaoke: 18, nextHunt: '2026-12-10T11:00:00Z' },
 }
 
 async function fakeApi(page: Page) {

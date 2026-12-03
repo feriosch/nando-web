@@ -187,6 +187,30 @@
   --optional-ink: #24180a;
 }
 
+/* Encore (Music): a karaoke box after dark, warm rose-white paper with a raspberry spotlight. */
+.theme-music {
+  --bg: #f7f1f3;
+  --surface: #ffffff;
+  --ink: #2a1a24;
+  --sub: #6f5d68;
+  --line: #e7dbe1;
+  --fill: #efe5ea;
+  --accent: #b02a66;
+  --accent-ink: #ffffff;
+  --display-font: var(--body-font);
+}
+
+.dark .theme-music {
+  --bg: #140c11;
+  --surface: #21151c;
+  --ink: #f2e7ed;
+  --sub: #a8939f;
+  --line: #34232d;
+  --fill: #2b1d25;
+  --accent: #f26ba6;
+  --accent-ink: #2b0717;
+}
+
 /* On the walnut board: the theme's ink, sub and fill read the board's own, so blocks on it stay legible. */
 .on-board {
   --ink: var(--board-ink);
