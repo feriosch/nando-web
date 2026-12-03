@@ -4,6 +4,7 @@ import { MicIcon } from './icon'
 import { KaraokeScreen } from './KaraokeScreen'
 import { LearningScreen } from './LearningScreen'
 import { MusicScreen } from './MusicScreen'
+import { MusicSettingsSection } from './SettingsSection'
 import { SongPage } from './SongPage'
 
 // The Music Module: Songs to learn to sing at karaoke in Japan, which the Music Assistant finds and
@@ -23,5 +24,5 @@ export const music: Module = {
     { path: 'songs/:id', element: <SongPage /> },
   ],
   homeCards: [{ id: 'music', Component: MusicHomeCard }],
-  settingsSections: [],
+  settingsSections: [{ id: 'music', title: 'Music', Component: MusicSettingsSection }],
 }

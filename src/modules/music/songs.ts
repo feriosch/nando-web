@@ -5,6 +5,7 @@ import { useToday } from '../../core/today'
 import {
   homeCardKey,
   inboxKey,
+  learningKey,
   musicKey,
   songKey,
   tapProblem,
@@ -26,34 +27,51 @@ export function useOwnerTimeZone(): string | undefined {
   return useToday().settings.data?.timeZone
 }
 
-const decideKey = ['music', 'decide']
-
 // Decides a Suggested Song (POST /api/music/songs/{id}/decision). The Song leaves the Inbox at once,
 // and comes back where it was if the call fails, with `problem` saying why. Then Music loads again,
 // once no other decision is on its way, so a Song that changed meanwhile (409) shows as it is now.
 export function useDecide() {
   const api = useApi()
+  const { tap, isPending, problem } = useTapOffList<Decision>(inboxKey, ['music', 'decide'], (song, decision) =>
+    api.post<Song>(`/api/music/songs/${encodeURIComponent(song.id)}/decision`, decision),
+  )
+  return { decide: tap, isPending, problem }
+}
+
+// Moves a Song at Learning up to Chorus (POST /api/music/songs/{id}/progress). It leaves Learning at
+// once, and comes back where it was if the call fails, with `problem` saying why.
+export function useLearnChorus() {
+  const api = useApi()
+  const { tap, problem } = useTapOffList<void>(learningKey, ['music', 'learn-chorus'], (song) =>
+    api.post<Song>(`/api/music/songs/${encodeURIComponent(song.id)}/progress`, { progress: 'chorus' }),
+  )
+  return { learnChorus: (song: SongSummary) => tap(song), problem }
+}
+
+// A tap that takes a Song off the list at `listKey` at once, and puts it back where it was, before
+// the Song that followed it, if `send` fails, with `problem` saying why. Then Music loads again, once
+// no other such tap is on its way, so a Song that changed meanwhile (409) shows as it is now.
+function useTapOffList<T>(listKey: string[], mutationKey: string[], send: (song: SongSummary, value: T) => Promise<Song>) {
   const queryClient = useQueryClient()
   const [problem, setProblem] = useState<string | null>(null)
   const mutation = useMutation({
-    mutationKey: decideKey,
-    mutationFn: ({ song, decision }: { song: SongSummary; decision: Decision }) =>
-      api.post<Song>(`/api/music/songs/${encodeURIComponent(song.id)}/decision`, decision),
+    mutationKey,
+    mutationFn: ({ song, value }: { song: SongSummary; value: T }) => send(song, value),
     onMutate: async ({ song }) => {
       setProblem(null)
-      await queryClient.cancelQueries({ queryKey: inboxKey })
-      const shown = queryClient.getQueryData<SongSummary[]>(inboxKey)
+      await queryClient.cancelQueries({ queryKey: listKey })
+      const shown = queryClient.getQueryData<SongSummary[]>(listKey)
       const at = shown?.findIndex((s) => s.id === song.id) ?? -1
-      // The Song after it, so it comes back before that one even if others left the Inbox meanwhile.
+      // The Song after it, so it comes back before that one even if others left the list meanwhile.
       const nextId = at >= 0 ? (shown?.[at + 1]?.id ?? null) : null
-      queryClient.setQueryData<SongSummary[]>(inboxKey, (shown) => shown?.filter((s) => s.id !== song.id))
+      queryClient.setQueryData<SongSummary[]>(listKey, (shown) => shown?.filter((s) => s.id !== song.id))
       return { at, nextId }
     },
     onSuccess: (answer) => queryClient.setQueryData(songKey(answer.id), answer),
     onError: (error, { song }, context) => {
       const at = context?.at ?? -1
       if (at >= 0) {
-        queryClient.setQueryData<SongSummary[]>(inboxKey, (shown) => {
+        queryClient.setQueryData<SongSummary[]>(listKey, (shown) => {
           if (!shown || shown.some((s) => s.id === song.id)) return shown
           const next = context?.nextId ? shown.findIndex((s) => s.id === context.nextId) : -1
           const to = next >= 0 ? next : Math.min(at, shown.length)
@@ -63,12 +81,12 @@ export function useDecide() {
       setProblem(tapProblem(error, song.title))
     },
     onSettled: () => {
-      // This decision is still counted while it settles.
-      if (queryClient.isMutating({ mutationKey: decideKey }) <= 1) return queryClient.invalidateQueries({ queryKey: musicKey })
+      // This tap is still counted while it settles.
+      if (queryClient.isMutating({ mutationKey }) <= 1) return queryClient.invalidateQueries({ queryKey: musicKey })
     },
   })
   return {
-    decide: (song: SongSummary, decision: Decision) => mutation.mutate({ song, decision }),
+    tap: (song: SongSummary, value: T) => mutation.mutate({ song, value }),
     isPending: mutation.isPending,
     problem,
   }

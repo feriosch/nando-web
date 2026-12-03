@@ -55,6 +55,12 @@ export type MusicHomeCard = { suggested: number; learning: number; karaoke: numb
 // The Karaoke List, from GET /api/music/karaoke: every language is there, [] when it has none.
 export type KaraokeList = Record<Language, SongSummary[]>
 
+// Whose Songs the Karaoke List shows: every one, or a Crowd's with the Both-Crowd Songs.
+export type CrowdFilter = 'all' | 'japanese' | 'international'
+
+// The languages in the order the Karaoke List shows them.
+export const languageOrder: Language[] = ['en', 'ja', 'es']
+
 // Music's settings, from GET /api/music/settings.
 export type MusicSettings = {
   learningLimit: number
@@ -77,7 +83,10 @@ export type KeptProgress = 'learning' | 'chorus' | 'full'
 export const musicKey = ['music']
 export const homeCardKey = ['music', 'home-card']
 export const inboxKey = ['music', 'inbox']
+export const learningKey = ['music', 'learning']
 export const settingsKey = ['music', 'settings']
+// The Karaoke List for a Crowd filter: every Crowd's Songs for 'all'.
+export const karaokeKey = (crowd: CrowdFilter) => ['music', 'karaoke', crowd]
 export const songKey = (id: string) => ['music', 'songs', id]
 
 const languageNames: Record<Language, string> = { en: 'English', ja: 'Japanese', es: 'Spanish' }
@@ -140,6 +149,11 @@ export function ownerTime(at: string, timeZone: string): string {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(at))
+}
+
+// A day in the Owner Time Zone, such as "1 Dec 2026".
+export function ownerDay(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(at))
 }
 
 // Why a tap on `title` didn't go through: a Song that changed meanwhile (409), or the server's own
