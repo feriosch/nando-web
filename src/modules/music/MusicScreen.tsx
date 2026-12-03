@@ -61,7 +61,7 @@ export function MusicScreen() {
 function SongCard({ song, onDecide, onSkip }: { song: SongSummary; onDecide: (decision: Decision) => void; onSkip: () => void }) {
   return (
     <li className="my-0 rounded-[14px] bg-surface p-4">
-      <Link to={`/music/songs/${song.id}`} viewTransition className="block text-ink no-underline active:opacity-70">
+      <Link to={`/music/songs/${encodeURIComponent(song.id)}`} viewTransition className="block text-ink no-underline active:opacity-70">
         <span lang={song.language} className="block text-[19px] leading-snug font-semibold">
           {song.title}
         </span>

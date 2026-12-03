@@ -90,11 +90,11 @@ function Standing({ song }: { song: Song }) {
   const { decide, isPending, problem: decideProblem } = useDecide()
   const [skipping, setSkipping] = useState<SongSummary | null>(null)
   const { move, problem: moveProblem } = useMoveProgress(song)
-  const problem = decideProblem ?? moveProblem
   return (
     <section aria-labelledby={id}>
       <SectionHeader id={id}>Progress</SectionHeader>
-      {problem && <Notice role="alert">{problem}</Notice>}
+      {decideProblem && <Notice role="alert">{decideProblem}</Notice>}
+      {moveProblem && <Notice role="alert">{moveProblem}</Notice>}
       {song.progress === 'suggested' && (
         <div className="my-2">
           <DecisionButtons title={song.title} isDisabled={isPending} onDecide={(decision) => decide(song, decision)} onSkip={() => setSkipping(song)} />

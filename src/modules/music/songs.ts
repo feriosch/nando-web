@@ -42,17 +42,23 @@ export function useDecide() {
     onMutate: async ({ song }) => {
       setProblem(null)
       await queryClient.cancelQueries({ queryKey: inboxKey })
-      const at = queryClient.getQueryData<SongSummary[]>(inboxKey)?.findIndex((s) => s.id === song.id) ?? -1
+      const shown = queryClient.getQueryData<SongSummary[]>(inboxKey)
+      const at = shown?.findIndex((s) => s.id === song.id) ?? -1
+      // The Song after it, so it comes back before that one even if others left the Inbox meanwhile.
+      const nextId = at >= 0 ? (shown?.[at + 1]?.id ?? null) : null
       queryClient.setQueryData<SongSummary[]>(inboxKey, (shown) => shown?.filter((s) => s.id !== song.id))
-      return { at }
+      return { at, nextId }
     },
     onSuccess: (answer) => queryClient.setQueryData(songKey(answer.id), answer),
     onError: (error, { song }, context) => {
       const at = context?.at ?? -1
       if (at >= 0) {
-        queryClient.setQueryData<SongSummary[]>(inboxKey, (shown) =>
-          shown && !shown.some((s) => s.id === song.id) ? [...shown.slice(0, at), song, ...shown.slice(at)] : shown,
-        )
+        queryClient.setQueryData<SongSummary[]>(inboxKey, (shown) => {
+          if (!shown || shown.some((s) => s.id === song.id)) return shown
+          const next = context?.nextId ? shown.findIndex((s) => s.id === context.nextId) : -1
+          const to = next >= 0 ? next : Math.min(at, shown.length)
+          return [...shown.slice(0, to), song, ...shown.slice(to)]
+        })
       }
       setProblem(tapProblem(error, song.title))
     },
@@ -76,7 +82,12 @@ export function useMoveProgress(song: Song) {
   const queryClient = useQueryClient()
   const [problem, setProblem] = useState<string | null>(null)
   const key = songKey(song.id)
+  const moveKey = ['music', 'progress', song.id]
+  // Whether this move is the only one on its way: it is still counted while it settles. While a later
+  // move waits, its own Progress stays shown and Music doesn't load again under it.
+  const isLast = () => queryClient.isMutating({ mutationKey: moveKey }) <= 1
   const mutation = useMutation({
+    mutationKey: moveKey,
     mutationFn: (progress: KeptProgress) => api.post<Song>(`/api/music/songs/${encodeURIComponent(song.id)}/progress`, { progress }),
     // One move at a time, in the order tapped, so the server ends on the last one.
     scope: { id: `music-progress-${song.id}` },
@@ -87,12 +98,16 @@ export function useMoveProgress(song: Song) {
       queryClient.setQueryData<Song>(key, (shown) => shown && { ...shown, progress })
       return { before }
     },
-    onSuccess: (answer) => queryClient.setQueryData(key, answer),
+    onSuccess: (answer) => {
+      if (isLast()) queryClient.setQueryData(key, answer)
+    },
     onError: (error, _progress, context) => {
-      if (context?.before) queryClient.setQueryData(key, context.before)
+      if (isLast() && context?.before) queryClient.setQueryData(key, context.before)
       setProblem(tapProblem(error, song.title))
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: musicKey }),
+    onSettled: () => {
+      if (isLast()) return queryClient.invalidateQueries({ queryKey: musicKey })
+    },
   })
   return { move: (progress: KeptProgress) => mutation.mutate(progress), problem }
 }

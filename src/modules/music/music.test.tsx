@@ -134,6 +134,27 @@ describe('Inbox', () => {
     expect(cards[0]).toHaveTextContent('夜明けの作り話')
   })
 
+  it('puts a failed card back in its place after another card left meanwhile', async () => {
+    const third = summary({ id: 's3', title: 'Bailando en la Luna Falsa', titleReading: null, artist: 'Los Inventados', language: 'es' })
+    let answerMoon: (value: { status: number; body: unknown }) => void = () => {}
+    renderMusic('/music', {
+      'GET /api/music/inbox': { status: 200, body: [summary(), paperMoon, third] },
+      'POST /api/music/songs/s2/decision': () => new Promise((resolve) => (answerMoon = resolve)),
+      'POST /api/music/songs/s1/decision': () => new Promise(() => {}),
+    })
+    const inbox = await screen.findByRole('list', { name: 'Inbox' })
+
+    await userEvent.click(within(within(inbox).getAllByRole('listitem')[1]).getByRole('button', { name: 'Keep' }))
+    await userEvent.click(within(within(inbox).getAllByRole('listitem')[0]).getByRole('button', { name: 'Keep' }))
+    answerMoon({ status: 500, body: 'database down' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Paper Moon Parade')
+    expect(within(inbox).getAllByRole('listitem').map((card) => within(card).getAllByRole('link')[0].textContent)).toEqual([
+      'Paper Moon Parade',
+      'Bailando en la Luna Falsa',
+    ])
+  })
+
   it('says so and loads the Inbox again when a Song changed meanwhile', async () => {
     let inboxNow = [summary(), paperMoon]
     renderMusic('/music', {
@@ -346,6 +367,24 @@ describe('Song page', () => {
       { method: 'POST', path: '/api/music/songs/s1/progress', body: { progress: 'chorus' } },
     ])
     expect(screen.queryByRole('button', { name: 'Keep' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the last Progress tapped while the moves before it answer', async () => {
+    const answers: ((value: { status: number; body: unknown }) => void)[] = []
+    renderMusic('/music/songs/s1', {
+      'GET /api/music/songs/s1': { status: 200, body: song({ progress: 'learning' }) },
+      'POST /api/music/songs/s1/progress': () => new Promise((resolve) => answers.push(resolve)),
+    })
+    const control = await screen.findByRole('radiogroup', { name: 'Progress' })
+
+    await userEvent.click(within(control).getByRole('radio', { name: 'Chorus ✅' }))
+    await userEvent.click(within(control).getByRole('radio', { name: 'Full ⭐' }))
+    expect(within(control).getByRole('radio', { name: 'Full ⭐' })).toBeChecked()
+    answers[0]({ status: 200, body: song({ progress: 'chorus' }) })
+
+    await waitFor(() => expect(answers).toHaveLength(2))
+    expect(within(control).getByRole('radio', { name: 'Full ⭐' })).toBeChecked()
+    answers[1]({ status: 200, body: song({ progress: 'full' }) })
   })
 
   it('puts the Progress back, saying why, and loads the Song again when it changed meanwhile', async () => {
