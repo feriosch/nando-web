@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { apiBaseUrl } from '../../core/config'
 import { fakeApi, renderAppWith, type Answers } from '../../test/app'
 import { music } from '.'
 
@@ -419,5 +420,288 @@ describe('Song page', () => {
     renderMusic('/music/songs/s9', { 'GET /api/music/songs/s9': { status: 404, body: 'no such song' } })
 
     expect(await screen.findByText('This Song is gone from Nando.')).toBeInTheDocument()
+  })
+})
+
+describe('Learning', () => {
+  const yoakeLearning = summary({ progress: 'learning' })
+  const moonLearning = { ...paperMoon, progress: 'learning' }
+
+  it('shows each Song at Learning with its artist and badges, a tap on it opening its page', async () => {
+    renderMusic('/music/learning', { 'GET /api/music/learning': { status: 200, body: [yoakeLearning, moonLearning] } })
+
+    const list = await screen.findByRole('list', { name: 'Learning' })
+    const [yoake, moon] = within(list).getAllByRole('listitem')
+    expect(within(yoake).getByRole('link', { name: /夜明けの作り話/ })).toHaveAttribute('href', '/music/songs/s1')
+    expect(yoake).toHaveTextContent('架空バンド')
+    expect(within(yoake).getByLabelText('Both crowds')).toBeInTheDocument()
+    expect(within(moon).getByRole('link', { name: /Paper Moon Parade/ })).toHaveAttribute('href', '/music/songs/s2')
+    expect(within(moon).getByLabelText('English')).toBeInTheDocument()
+    expect(moon).toHaveTextContent('Trending')
+  })
+
+  it('moves a Song to Chorus with one tap, and the Song leaves Learning at once', async () => {
+    let answer: (value: { status: number; body: unknown }) => void = () => {}
+    const { sent } = renderMusic('/music/learning', {
+      'GET /api/music/learning': { status: 200, body: [yoakeLearning, moonLearning] },
+      'POST /api/music/songs/s2/progress': () => new Promise((resolve) => (answer = resolve)),
+    })
+    const list = await screen.findByRole('list', { name: 'Learning' })
+
+    await userEvent.click(within(list).getByRole('button', { name: 'Move Paper Moon Parade to Chorus' }))
+
+    expect(within(list).queryByText('Paper Moon Parade')).not.toBeInTheDocument()
+    expect(sent).toContainEqual({ method: 'POST', path: '/api/music/songs/s2/progress', body: { progress: 'chorus' } })
+    answer({ status: 200, body: song({ ...moonLearning, progress: 'chorus' }) })
+    expect(within(list).getByText('夜明けの作り話')).toBeInTheDocument()
+  })
+
+  it('puts a Song back, saying why, when moving it fails', async () => {
+    renderMusic('/music/learning', {
+      'GET /api/music/learning': { status: 200, body: [yoakeLearning, moonLearning] },
+      'POST /api/music/songs/s1/progress': { status: 500, body: 'database down' },
+    })
+    const list = await screen.findByRole('list', { name: 'Learning' })
+
+    await userEvent.click(within(list).getByRole('button', { name: 'Move 夜明けの作り話 to Chorus' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save “夜明けの作り話”: database down")
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('夜明けの作り話')
+  })
+
+  it('says to Keep Songs from the Inbox when nothing is at Learning', async () => {
+    renderMusic('/music/learning', { 'GET /api/music/learning': { status: 200, body: [] } })
+
+    expect(await screen.findByText(/Keep Songs from the Inbox/)).toBeInTheDocument()
+  })
+})
+
+describe('Karaoke List', () => {
+  const yoakeFull = summary({ progress: 'full' })
+  const moonChorus = { ...paperMoon, progress: 'chorus' }
+  const luna = summary({ id: 's3', title: 'Bailando en la Luna Falsa', titleReading: null, artist: 'Los Inventados', language: 'es', crowd: 'international', progress: 'chorus' })
+  const karaoke = (lists: Record<string, unknown[]> = {}) => ({ status: 200, body: { en: [moonChorus], ja: [yoakeFull], es: [luna], ...lists } })
+
+  it('groups the Songs under their languages, with Full ⭐ marked, each opening its page', async () => {
+    renderMusic('/music/karaoke', { 'GET /api/music/karaoke': karaoke() })
+
+    const english = await screen.findByRole('list', { name: 'English' })
+    const japanese = screen.getByRole('list', { name: 'Japanese' })
+    const spanish = screen.getByRole('list', { name: 'Spanish' })
+    expect(within(english).getByRole('link', { name: /Paper Moon Parade/ })).toHaveAttribute('href', '/music/songs/s2')
+    expect(within(english).queryByLabelText('Full')).not.toBeInTheDocument()
+    const yoake = within(japanese).getByRole('link', { name: /夜明けの作り話/ })
+    expect(yoake).toHaveAttribute('href', '/music/songs/s1')
+    expect(within(yoake).getByLabelText('Full')).toHaveTextContent('⭐')
+    expect(within(spanish).getByRole('link', { name: /Bailando en la Luna Falsa/ })).toHaveTextContent('Los Inventados')
+    expect(screen.queryByRole('button', { name: /Chorus|Full|Keep/ })).not.toBeInTheDocument()
+  })
+
+  it('leaves out a language with no Songs, and says so when there are none at all', async () => {
+    renderMusic('/music/karaoke', { 'GET /api/music/karaoke': karaoke({ es: [] }) })
+
+    expect(await screen.findByRole('list', { name: 'English' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Spanish' })).not.toBeInTheDocument()
+  })
+
+  it('sends the Crowd filter, showing 🤝 on the Songs for Both Crowds', async () => {
+    const { sent } = renderMusic('/music/karaoke', {
+      'GET /api/music/karaoke': (_body, query) =>
+        query.get('crowd') === 'japanese' ? karaoke({ en: [], es: [] }) : karaoke(),
+    })
+    const filter = await screen.findByRole('radiogroup', { name: 'Crowd' })
+    expect(within(filter).getByRole('radio', { name: 'All' })).toBeChecked()
+    expect(await screen.findByRole('list', { name: 'English' })).toBeInTheDocument()
+
+    await userEvent.click(within(filter).getByRole('radio', { name: '🇯🇵 Japanese crowd' }))
+
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'English' })).not.toBeInTheDocument())
+    expect(sent.filter((r) => r.path === '/api/music/karaoke')).toHaveLength(2)
+    expect(within(screen.getByRole('list', { name: 'Japanese' })).getByLabelText('Both crowds')).toHaveTextContent('🤝')
+  })
+
+  it('sends the International crowd, and remembers the filter on this device', async () => {
+    const queries: (string | null)[] = []
+    const answers = {
+      'GET /api/music/karaoke': (_body: unknown, query: URLSearchParams) => {
+        queries.push(query.get('crowd'))
+        return karaoke()
+      },
+    }
+    renderMusic('/music/karaoke', answers)
+    await userEvent.click(await screen.findByRole('radio', { name: '🌍 International crowd' }))
+    await waitFor(() => expect(queries).toEqual([null, 'international']))
+    cleanup()
+
+    renderMusic('/music/karaoke', answers)
+
+    expect(await screen.findByRole('radio', { name: '🌍 International crowd' })).toBeChecked()
+    await waitFor(() => expect(queries).toEqual([null, 'international', 'international']))
+  })
+
+  it('says when a Crowd has no Songs to sing yet', async () => {
+    localStorage.setItem('nando.music.karaokeCrowd', 'japanese')
+    renderMusic('/music/karaoke', { 'GET /api/music/karaoke': karaoke({ en: [], ja: [], es: [] }) })
+
+    expect(await screen.findByText('No Songs to sing with a Japanese crowd yet.')).toBeInTheDocument()
+  })
+
+  it('says when there are no Songs to sing yet', async () => {
+    renderMusic('/music/karaoke', { 'GET /api/music/karaoke': karaoke({ en: [], ja: [], es: [] }) })
+
+    expect(await screen.findByText(/No Songs to sing yet/)).toBeInTheDocument()
+  })
+})
+
+describe('Music Settings Section', () => {
+  const musicSettings = (spotify: Record<string, unknown> = {}) => ({
+    learningLimit: 15,
+    mixTargets: { languages: { en: 40, ja: 40, es: 20 }, classicShare: 70 },
+    tasteProfile: { text: 'Likes big made-up choruses; skips slow ballads.', updatedAt: '2026-12-02T12:00:00Z' },
+    songHunt: { enabled: true, cadence: 'weekly', weekday: 'thursday', time: '20:00' },
+    spotify: { connected: false, connectedAt: null, lastSync: null, ...spotify },
+  })
+  const connected = { connected: true, connectedAt: '2026-12-01T12:00:00Z', lastSync: { at: '2026-12-03T12:00:05Z', ok: true, error: '' } }
+
+  function renderSettings(path: string, answers: Answers) {
+    const left: string[] = []
+    const fake = fakeApi({ 'GET /api/settings': { status: 200, body: tokyo }, ...answers })
+    const router = renderAppWith(path, { api: fake.api, modules: [music], leave: (url) => left.push(url) })
+    const section = async () => screen.findByRole('region', { name: 'Music' })
+    return { ...fake, router, left, section }
+  }
+
+  it('shows the Song Hunts, the Learning Limit, the Mix Targets and the Taste Profile, read-only', async () => {
+    const { section } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: musicSettings() } })
+
+    const music = await section()
+    expect(await within(music).findByText('Weekly, Thursday at 20:00')).toBeInTheDocument()
+    expect(music).toHaveTextContent('Learning Limit15')
+    expect(music).toHaveTextContent('40% English · 40% Japanese · 20% Spanish')
+    expect(music).toHaveTextContent('70% Classic · 30% Trending')
+    expect(music).toHaveTextContent('Likes big made-up choruses; skips slow ballads.')
+    expect(music).toHaveTextContent('Updated 2 Dec 2026')
+    expect(music).toHaveTextContent('To change these, tell the Music Assistant.')
+    expect(within(music).queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('says when Song Hunts are off', async () => {
+    const settings = { ...musicSettings(), songHunt: { enabled: false, cadence: 'fortnightly', weekday: 'monday', time: '09:30' } }
+    const { section } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: settings } })
+
+    expect(await within(await section()).findByText('Off')).toBeInTheDocument()
+  })
+
+  it('offers to connect Spotify, leaving Nando for the connect page', async () => {
+    const { section, left } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: musicSettings() } })
+    const music = await section()
+
+    await userEvent.click(await within(music).findByRole('button', { name: 'Connect Spotify' }))
+
+    expect(left).toEqual([`${apiBaseUrl}/api/music/spotify/connect`])
+    expect(within(music).queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument()
+  })
+
+  it('shows since when Spotify is connected and the last Playlist Sync', async () => {
+    const { section } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: musicSettings(connected) } })
+    const music = await section()
+
+    expect(await within(music).findByText('Connected since 1 Dec 2026')).toBeInTheDocument()
+    expect(music).toHaveTextContent('Last Playlist SyncThu 3 Dec, 21:00')
+    expect(within(music).queryByRole('button', { name: 'Connect Spotify' })).not.toBeInTheDocument()
+  })
+
+  it('says why the last Playlist Sync failed', async () => {
+    const failed = { ...connected, lastSync: { at: '2026-12-03T12:00:05Z', ok: false, error: "Spotify refused: is the Owner's Premium active?" } }
+    const { section } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: musicSettings(failed) } })
+
+    expect(await within(await section()).findByText(/Failed Thu 3 Dec, 21:00: Spotify refused: is the Owner's Premium active\?/)).toBeInTheDocument()
+  })
+
+  it('says why the last Playlist Sync failed after Spotify disconnected Nando', async () => {
+    const cutOff = { lastSync: { at: '2026-12-03T12:00:05Z', ok: false, error: 'Spotify took back access: connect Spotify again.' } }
+    const { section } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: musicSettings(cutOff) } })
+    const music = await section()
+
+    expect(await within(music).findByText(/Failed Thu 3 Dec, 21:00: Spotify took back access/)).toBeInTheDocument()
+    expect(within(music).getByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
+  })
+
+  it('says it couldn\'t load the Music settings when the Owner Time Zone fails to load', async () => {
+    const { section } = renderSettings('/settings', {
+      'GET /api/settings': { status: 500, body: 'database down' },
+      'GET /api/music/settings': { status: 200, body: musicSettings() },
+    })
+
+    expect(await within(await section()).findByText("Couldn't load the Music settings.")).toBeInTheDocument()
+  })
+
+  it('disconnects Spotify after asking, then offers to connect again', async () => {
+    let isConnected = true
+    const { section, sent } = renderSettings('/settings', {
+      'GET /api/music/settings': () => ({ status: 200, body: musicSettings(isConnected ? connected : { lastSync: connected.lastSync }) }),
+      'POST /api/music/spotify/disconnect': () => {
+        isConnected = false
+        return { status: 204 }
+      },
+    })
+    const music = await section()
+
+    await userEvent.click(await within(music).findByRole('button', { name: 'Disconnect' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Disconnect Spotify?' })
+    expect(ask).toHaveTextContent('playlists stay in Spotify')
+    await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+    expect(sent.filter((r) => r.method === 'POST')).toEqual([])
+
+    await userEvent.click(within(music).getByRole('button', { name: 'Disconnect' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }))
+
+    expect(sent).toContainEqual({ method: 'POST', path: '/api/music/spotify/disconnect', body: undefined })
+    expect(await within(music).findByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
+  })
+
+  it('says Spotify is connected on coming back, only once', async () => {
+    const { section, router } = renderSettings('/settings?spotify=connected', {
+      'GET /api/music/settings': { status: 200, body: musicSettings(connected) },
+    })
+
+    expect(await within(await section()).findByText('Spotify is connected.')).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+
+    await act(() => router.navigate('/music/karaoke'))
+    await act(() => router.navigate('/settings'))
+    await within(await section()).findByText('Connected since 1 Dec 2026')
+    expect(screen.queryByText('Spotify is connected.')).not.toBeInTheDocument()
+  })
+
+  it('stops saying Spotify is connected once it is disconnected', async () => {
+    let isConnected = true
+    const { section } = renderSettings('/settings?spotify=connected', {
+      'GET /api/music/settings': () => ({ status: 200, body: musicSettings(isConnected ? connected : {}) }),
+      'POST /api/music/spotify/disconnect': () => {
+        isConnected = false
+        return { status: 204 }
+      },
+    })
+    const music = await section()
+    expect(await within(music).findByText('Spotify is connected.')).toBeInTheDocument()
+
+    await userEvent.click(within(music).getByRole('button', { name: 'Disconnect' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }))
+
+    expect(await within(music).findByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
+    expect(within(music).queryByText('Spotify is connected.')).not.toBeInTheDocument()
+  })
+
+  it('says calmly when connecting failed, which it does while Spotify isn’t set up on the server', async () => {
+    const { section } = renderSettings('/settings?spotify=failed', {
+      'GET /api/music/settings': { status: 200, body: musicSettings() },
+    })
+
+    const music = await section()
+    expect(await within(music).findByText(/Spotify didn't connect/)).toHaveTextContent("Spotify isn't set up on the server yet")
+    expect(within(music).getByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
   })
 })
