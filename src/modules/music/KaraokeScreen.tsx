@@ -51,7 +51,13 @@ export function KaraokeScreen() {
         />
       </div>
       {list.isError && !list.data && <LoadProblem message="Couldn't load the Karaoke List." retry={() => list.refetch()} />}
-      {list.data && languages.length === 0 && <EmptyNote>No Songs to sing yet. Songs show here once you can sing their chorus.</EmptyNote>}
+      {list.data && languages.length === 0 && (
+        <EmptyNote>
+          {crowd === 'all'
+            ? 'No Songs to sing yet. Songs show here once you can sing their chorus.'
+            : `No Songs to sing with ${crowd === 'japanese' ? 'a Japanese' : 'an International'} crowd yet.`}
+        </EmptyNote>
+      )}
       {list.data && (
         <div className={list.isPlaceholderData ? 'opacity-50' : undefined}>
           {languages.map((language) => (

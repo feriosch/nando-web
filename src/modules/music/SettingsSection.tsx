@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { apiBaseUrl } from '../../core/config'
 import { useApi, useLeave } from '../../core/services'
+import { useToday } from '../../core/today'
 import { LoadProblem } from '../../core/shell/LoadProblem'
 import { Button } from '../../core/ui/Button'
 import { GroupedList, ListRow, SectionHeader } from '../../core/ui/List'
@@ -10,7 +11,6 @@ import { Notice } from '../../core/ui/Notice'
 import { saveFooter } from '../../core/ui/saveFooter'
 import { Sheet } from '../../core/ui/Sheet'
 import { languageName, languageOrder, ownerDay, ownerTime, settingsKey, type MusicSettings } from './music'
-import { useOwnerTimeZone } from './songs'
 
 // The Music Settings Section: Spotify, which the Owner connects and disconnects here, then the Song
 // Hunts, the Learning Limit, the Mix Targets and the Taste Profile, which it only shows: the Owner
@@ -18,16 +18,28 @@ import { useOwnerTimeZone } from './songs'
 export function MusicSettingsSection() {
   const api = useApi()
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => api.get<MusicSettings>('/api/music/settings') })
-  const timeZone = useOwnerTimeZone()
+  // The Owner Time Zone, from Core's settings: without it, nothing here can be shown.
+  const core = useToday().settings
+  const timeZone = core.data?.timeZone
   const returned = useSpotifyReturn()
+  const failed = (settings.isError && !settings.data) || (core.isError && !core.data)
 
   return (
     <>
-      {returned === 'connected' && <Notice>Spotify is connected.</Notice>}
+      {/* Not once Spotify has been disconnected since. */}
+      {returned === 'connected' && settings.data?.spotify.connected !== false && <Notice>Spotify is connected.</Notice>}
       {returned === 'failed' && (
         <Notice>Spotify didn't connect. Try again; if it keeps failing, Spotify isn't set up on the server yet.</Notice>
       )}
-      {settings.isError && !settings.data && <LoadProblem message="Couldn't load the Music settings." retry={() => settings.refetch()} />}
+      {failed && (
+        <LoadProblem
+          message="Couldn't load the Music settings."
+          retry={() => {
+            if (settings.isError) void settings.refetch()
+            if (core.isError) void core.refetch()
+          }}
+        />
+      )}
       {settings.data && timeZone && (
         <>
           <Spotify spotify={settings.data.spotify} timeZone={timeZone} />
@@ -81,6 +93,10 @@ function Spotify({ spotify, timeZone }: { spotify: MusicSettings['spotify']; tim
               <span>Playlists</span>
               <span className="text-sub">Not connected</span>
             </ListRow>
+            {/* Such as Spotify revoking Nando's access, which disconnects it: why, and to connect again. */}
+            {lastSync?.ok === false && (
+              <FailedSync at={lastSync.at} error={lastSync.error} timeZone={timeZone} />
+            )}
           </GroupedList>
           <div className="mt-3 flex justify-end">
             {/* The connect route answers with a redirect to Spotify, so it is a page to go to, not a fetch. */}
@@ -102,12 +118,7 @@ function Spotify({ spotify, timeZone }: { spotify: MusicSettings['spotify']; tim
                 <span className="text-sub tabular-nums">{lastSync ? ownerTime(lastSync.at, timeZone) : 'Not yet'}</span>
               </ListRow>
             ) : (
-              <div className={stackedRowClasses}>
-                <span>Last Playlist Sync</span>
-                <span className="text-[15px] text-sub">
-                  Failed {ownerTime(lastSync.at, timeZone)}: {lastSync.error}
-                </span>
-              </div>
+              <FailedSync at={lastSync.at} error={lastSync.error} timeZone={timeZone} />
             )}
           </GroupedList>
           <div className="mt-3 flex justify-end">
@@ -139,6 +150,18 @@ function Spotify({ spotify, timeZone }: { spotify: MusicSettings['spotify']; tim
 
 // A grouped-list row whose value is too long to sit beside its label, so it goes under it.
 const stackedRowClasses = 'flex min-h-[52px] flex-col justify-center gap-0.5 px-4 py-3 text-[17px]'
+
+// A Playlist Sync that failed: when, and why.
+function FailedSync({ at, error, timeZone }: { at: string; error: string; timeZone: string }) {
+  return (
+    <div className={stackedRowClasses}>
+      <span>Last Playlist Sync</span>
+      <span className="text-[15px] text-sub">
+        Failed {ownerTime(at, timeZone)}: {error}
+      </span>
+    </div>
+  )
+}
 
 // The Song Hunts, the Learning Limit and the Mix Targets, as text.
 function SongHunts({ settings }: { settings: MusicSettings }) {

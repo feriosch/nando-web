@@ -541,6 +541,13 @@ describe('Karaoke List', () => {
     await waitFor(() => expect(queries).toEqual([null, 'international', 'international']))
   })
 
+  it('says when a Crowd has no Songs to sing yet', async () => {
+    localStorage.setItem('nando.music.karaokeCrowd', 'japanese')
+    renderMusic('/music/karaoke', { 'GET /api/music/karaoke': karaoke({ en: [], ja: [], es: [] }) })
+
+    expect(await screen.findByText('No Songs to sing with a Japanese crowd yet.')).toBeInTheDocument()
+  })
+
   it('says when there are no Songs to sing yet', async () => {
     renderMusic('/music/karaoke', { 'GET /api/music/karaoke': karaoke({ en: [], ja: [], es: [] }) })
 
@@ -613,6 +620,24 @@ describe('Music Settings Section', () => {
     expect(await within(await section()).findByText(/Failed Thu 3 Dec, 21:00: Spotify refused: is the Owner's Premium active\?/)).toBeInTheDocument()
   })
 
+  it('says why the last Playlist Sync failed after Spotify disconnected Nando', async () => {
+    const cutOff = { lastSync: { at: '2026-12-03T12:00:05Z', ok: false, error: 'Spotify took back access: connect Spotify again.' } }
+    const { section } = renderSettings('/settings', { 'GET /api/music/settings': { status: 200, body: musicSettings(cutOff) } })
+    const music = await section()
+
+    expect(await within(music).findByText(/Failed Thu 3 Dec, 21:00: Spotify took back access/)).toBeInTheDocument()
+    expect(within(music).getByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
+  })
+
+  it('says it couldn\'t load the Music settings when the Owner Time Zone fails to load', async () => {
+    const { section } = renderSettings('/settings', {
+      'GET /api/settings': { status: 500, body: 'database down' },
+      'GET /api/music/settings': { status: 200, body: musicSettings() },
+    })
+
+    expect(await within(await section()).findByText("Couldn't load the Music settings.")).toBeInTheDocument()
+  })
+
   it('disconnects Spotify after asking, then offers to connect again', async () => {
     let isConnected = true
     const { section, sent } = renderSettings('/settings', {
@@ -649,6 +674,25 @@ describe('Music Settings Section', () => {
     await act(() => router.navigate('/settings'))
     await within(await section()).findByText('Connected since 1 Dec 2026')
     expect(screen.queryByText('Spotify is connected.')).not.toBeInTheDocument()
+  })
+
+  it('stops saying Spotify is connected once it is disconnected', async () => {
+    let isConnected = true
+    const { section } = renderSettings('/settings?spotify=connected', {
+      'GET /api/music/settings': () => ({ status: 200, body: musicSettings(isConnected ? connected : {}) }),
+      'POST /api/music/spotify/disconnect': () => {
+        isConnected = false
+        return { status: 204 }
+      },
+    })
+    const music = await section()
+    expect(await within(music).findByText('Spotify is connected.')).toBeInTheDocument()
+
+    await userEvent.click(within(music).getByRole('button', { name: 'Disconnect' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }))
+
+    expect(await within(music).findByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
+    expect(within(music).queryByText('Spotify is connected.')).not.toBeInTheDocument()
   })
 
   it('says calmly when connecting failed, which it does while Spotify isn’t set up on the server', async () => {
